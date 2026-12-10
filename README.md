@@ -336,7 +336,7 @@ wichtigste Eigenschaften:
   persistenter Spool (at-least-once), fail-closed wo die Mutation vermeidbar
   ist; Metrik + API zeigen Audit-Lücken.
 - **Gepinnte Framework-Versionen:** Next.js 16.3.8 (SEC-03-Mindeststand 16.3.3),
-  `ws` 8.21.3 exakt
+  `ws` 8.23.2 exakt
   (Regressionstests `test:security:next` / `test:security:ws`, CI-Gate
   `security:live-gate`).
 

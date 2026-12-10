@@ -194,8 +194,8 @@ und P&L-Daten sind aber genauso sensibel wie der Report.
 ## Next.js-Upgrade (SEC-03)
 
 **v1.36.28:** Next.js ist exakt gepinnt; der damalige Mindestfix der Advisories war
-16.3.4, nach den Folge-Advisories vom 2026-10-27 liegt der Gate-Floor bei **16.4.1**
-und **aktuell im Lockfile: 16.4.3** (`package.json`, Stand 2026-10-27). Das Release
+16.3.4, nach weiteren Advisories liegt der Gate-Floor bei **16.5.1**
+und **aktuell im Lockfile: 16.5.1** (`package.json`, Stand 2026-12-10). Das Release
 nutzt die gepatchte AVIF-/SVG-Bildverarbeitung mit **sharp 0.35.5**, passenden
 libvips-Paketen **1.3.4** (Floor 1.3.3) sowie **libheif 1.23.2**. Die gesamte Kette
 ist relevant, nicht allein die Versionsnummer von Next.js. v1.36.27 lieferte
@@ -244,8 +244,8 @@ Next.js 16.3.1 aus.
 
 ## ws-Upgrade (SEC-04)
 
-**v1.36.30:** Die WebSocket-Bibliothek `ws` ist exakt auf **8.21.3** gepinnt
-(Mindestfix der Advisories: **8.21.0**). Bis v1.36.29 stand im Manifest die Range
+**v0.18.0:** Die WebSocket-Bibliothek `ws` ist exakt auf **8.23.2** gepinnt
+(Mindestfix der Advisories: **8.23.0**). Bis v1.36.29 stand im Manifest die Range
 `^8.18.0` — sie ließ jederzeit eine verwundbare Installation zu, unabhängig davon,
 was gerade im Lockfile stand. `ws` ist die einzige Bibliothek, die im Betrieb eine
 dauerhafte Verbindung zu einem externen Netzwerk-Peer hält (Bitunix-Public-WS).

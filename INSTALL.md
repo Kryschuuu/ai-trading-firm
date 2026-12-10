@@ -56,7 +56,7 @@ direkte Clients senden für diese sechs GET-Endpunkte ein vorhandenes Viewer-,
 Operator- oder Admin-Credential. Browser verwenden ihre signierte HttpOnly-
 Session automatisch. [Upgrade-Runbook](docs/security/README.md#sensible-dashboard-read-apis-sec-02).
 
-**SEC-04:** Die WebSocket-Bibliothek `ws` ist exakt auf 8.21.3 gepinnt; ältere
+**SEC-04:** Die WebSocket-Bibliothek `ws` ist exakt auf 8.23.2 gepinnt; ältere
 Stände sind verwundbar. Ausschließlich mit `npm ci` aus dem Lockfile
 installieren, danach `npm ls ws --all` und `npm run test:security:ws` ausführen
 und alle Prozesse neu starten. [Upgrade-Runbook](docs/security/README.md#ws-upgrade-sec-04).

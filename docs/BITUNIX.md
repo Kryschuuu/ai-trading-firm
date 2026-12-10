@@ -376,7 +376,7 @@ Subscribe: `{ op: "subscribe", args: [{ symbol, ch }] }`.
 Reconnect: exponentielles Backoff 250 ms … 8 s, danach Resubscribe aller Channels.
 Backoff ist in Tests injizierbar (`backoff?: (attempt) => ms`).
 
-**Härtung des Clients (SEC-04, v1.36.30):** `ws` ist exakt auf 8.21.3 gepinnt
+**Härtung des Clients (SEC-04, v0.18.0):** `ws` ist exakt auf 8.23.2 gepinnt
 (Floor `MIN_WS_VERSION` in `src/brokers/bitunix/ws.ts`). Vor jedem
 Verbindungsaufbau prüft `openHardenedWs()` die Version des tatsächlich
 installierten Pakets und verweigert bei älterem oder unklarem Stand den Socket
