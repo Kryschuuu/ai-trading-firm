@@ -14,6 +14,7 @@ import loadConfig from "next/dist/server/config";
 import {
   ImageError,
   ImageOptimizerCache,
+  getImageOptimizerTransformOptions,
   imageOptimizer,
 } from "next/dist/server/image-optimizer";
 import { detectContentType } from "next/dist/server/image-optimizer/detect-content-type";
@@ -154,7 +155,7 @@ test("SEC-03: AVIF laeuft auch mit falscher Endung/MIME durch den gepatchten Dec
       for (const mimeType of ["image/webp", "image/jpeg"]) {
         const result = await imageOptimizer(
           { buffer, contentType, cacheControl: null, etag: "sec03-fixture" },
-          { href, width: 1, quality: 75, mimeType }, imageConfig, { silent: true },
+          { href, width: 1, quality: 75, mimeType }, getImageOptimizerTransformOptions(imageConfig), { silent: true },
         );
         assert.equal(result.error, undefined, "Kein stiller Fallback auf das Originalbild");
         assert.equal(result.contentType, mimeType);
@@ -173,7 +174,7 @@ test("SEC-03: Image-API verweigert leere, bildfremde und als PNG deklarierte SVG
     await assert.rejects(
       imageOptimizer(
         { buffer, contentType: "image/png", cacheControl: null, etag: "sec03-invalid" },
-        { href: "/fixture.png", width: 1, quality: 75, mimeType: "image/webp" }, imageConfig, { silent: true },
+        { href: "/fixture.png", width: 1, quality: 75, mimeType: "image/webp" }, getImageOptimizerTransformOptions(imageConfig), { silent: true },
       ),
       (error: unknown) => error instanceof ImageError && error.statusCode === 400,
     );
