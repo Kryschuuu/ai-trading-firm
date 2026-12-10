@@ -84,7 +84,7 @@
     "@tailwindcss/typography": "^0.5.20",
     "dotenv": "17.3.1",
     "drizzle-orm": "0.45.2",
-    "next": "16.4.3",
+    "next": "16.5.1",
     "pg": "8.20.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -92,7 +92,7 @@
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "undici": "6.29.1",
-    "ws": "8.21.3"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
@@ -104,7 +104,7 @@
     "drizzle-kit": "^0.31.7",
     "embedded-postgres": "^18.4.0-beta.17",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.1",
     "github-slugger": "^2.0.0",
     "postcss": "^8.5.26",
     "tailwindcss": "4.1.17",
@@ -118,7 +118,7 @@
     "esbuild@0.15.18": true
   },
   "overrides": {
-    "ws": "8.21.3",
+    "ws": "8.23.2",
     "sharp": "0.35.5",
     "source-map-js": "1.2.2",
     "@esbuild-kit/core-utils": {

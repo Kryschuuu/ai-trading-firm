@@ -39,6 +39,10 @@ erlaubt, solange sie hier dokumentiert sind).
 
 ### Fixed
 
+- **Abhängigkeitssicherheit:** Next.js und `ws` bleiben exakt gepinnt und
+  werden auf Versionen mit aktuellen Sicherheitskorrekturen angehoben; der
+  WebSocket-Laufzeitguard weist ältere verwundbare Versionen zurück.
+
 - **BTC-Regime-Veto für Long-Einstiege im Mikro-Executor eingebaut:**
   Neue `MICRO_BTC_REGIME_VETO` (Default `true`) blockiert beim Match einen
   neuen Long-Einstieg, solange der Marktführer (BTC) im bestätigten

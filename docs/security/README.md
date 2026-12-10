@@ -6,6 +6,16 @@
 
 ## Security-Modell (Kurzfassung)
 
+### Abhängigkeitsstand 0.18.0
+
+Der Stand verwendet exakt `next@16.5.1` und `ws@8.23.2` samt gleichlautendem
+Override. Der WebSocket-Laufzeitguard verlangt mindestens `8.23.0` und sperrt
+damit auch die von GHSA-37g9-w4hg-h9qr betroffenen Versionen. Das Lockfile
+hebt zugleich die betroffenen transitiven Pakete (darunter `cross-spawn`) an.
+Vor Freigabe müssen `npm ci`, `npm audit --audit-level=high` und die
+Security-Suites erfolgreich durchlaufen; ein späterer Audit kann neue
+Meldungen ergeben.
+
 **Prinzip:** Die KI schlägt vor — der Code entscheidet. Alle Sicherheitsgrenzen liegen außerhalb der Agentenlogik, in kompiliertem Code.
 
 **Schichten:**

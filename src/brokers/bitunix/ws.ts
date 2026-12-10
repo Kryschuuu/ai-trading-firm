@@ -41,7 +41,8 @@ export interface BitunixWsOptions {
 /**
  * SEC-04 — Mindestversion der `ws`-Bibliothek.
  *
- * Erst ab 8.21.0 sind beide Advisories behoben:
+ * Ab 8.23.0 ist zusätzlich GHSA-37g9-w4hg-h9qr (Speichererschöpfung
+ * durch automatische Pong-Antworten) behoben. Bereits ab 8.21.0 behoben:
  *   - GHSA-96hv-2xvq-fx4p / CVE-2026-48779 (>=8.0.0 <8.21.0): unauthentifizierter
  *     Netzwerk-Peer kann ueber sehr viele kleine Fragmente Speicher erschoepfen,
  *   - GHSA-58qx-3vcg-4xpx / CVE-2026-45736 (>=8.0.0 <8.20.1): moegliche
@@ -51,7 +52,7 @@ export interface BitunixWsOptions {
  * Laufzeit-Guard (hier) und Dependency-Gate (`tests/sec04.*`) lesen sie.
  * Beim Anheben des Pins in `package.json` darf sie mitwachsen, nie sinken.
  */
-export const MIN_WS_VERSION = "8.21.0";
+export const MIN_WS_VERSION = "8.23.0";
 
 /**
  * Harte Obergrenze je WebSocket-Nachricht (inkl. aller Fragmente einer
