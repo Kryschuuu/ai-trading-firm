@@ -164,7 +164,7 @@ export default function FirmDashboard() {
     setNeedToken(true);
     setNotice(
       session?.firmApi.sessionsAvailable
-        ? "Token aus `.env` eintragen (FIRM_API_TOKEN oder FIRM_ADMIN_TOKEN) — der Browser behaelt danach nur die HttpOnly-Sitzung."
+        ? "Persönlichen Zugangstoken oder Rollen-Token eintragen — der Browser behält danach nur die Sitzung."
         : "Es ist kein Firm-API-Token eingerichtet und kein Session-Schluessel konfiguriert — Anmeldung ist auf dem Server nicht moeglich (siehe CONFIGURATION.md, Abschnitt Session-Sicherheit)."
     );
   }

@@ -1,5 +1,5 @@
 import { privateNoStore } from "@/lib/apiAuth";
-import { requirePermission } from "@/auth";
+import { requirePermission, resolveAuth } from "@/auth";
 /**
  * API-Route `GET`, `POST`, `PUT /api/firm/missions` — Missionen (Lese- + Schreib-API).
  *
@@ -9,7 +9,7 @@ import { requirePermission } from "@/auth";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { missions } from "@/db/schema";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { guardWrite } from "@/lib/apiAuth";
 import { LIMIT_CEILINGS } from "@/lib/riskGuard";
 import {
@@ -191,6 +191,10 @@ export async function POST(req: Request) {
       .returning();
 
     const audited = await writeAudit("MISSION_CREATED", inserted[0]?.id ?? null, {
+      authenticatedUser: (() => {
+        const auth = resolveAuth(req);
+        return auth.ok ? auth.actor.userId ?? auth.actor.auditId : null;
+      })(),
       title: m.title,
       scope: m.scope,
       symbol: m.symbol,
@@ -240,7 +244,13 @@ export async function PUT(req: Request) {
     return NextResponse.json({ ok: false, error: prepared.error }, { status: 400 });
   }
   const m: MissionInput = prepared.value;
-  void payload;
+  const expected = payload?.expectedUpdatedAt;
+  if (expected === undefined && process.env.FIRM_USERS) {
+    return NextResponse.json({ ok: false, error: "expectedUpdatedAt aus der gelesenen Mission erforderlich." }, { status: 428 });
+  }
+  if (expected !== undefined && (typeof expected !== "string" || !Number.isFinite(Date.parse(expected)))) {
+    return NextResponse.json({ ok: false, error: "Ungültiger Bearbeitungsstand." }, { status: 400 });
+  }
 
   try {
     const existing = (await db.select().from(missions).where(eq(missions.id, id)))[0];
@@ -250,11 +260,19 @@ export async function PUT(req: Request) {
 
     const updated = await db
       .update(missions)
-      .set({ ...toColumns(m), updatedAt: new Date() })
-      .where(eq(missions.id, id))
+      .set({ ...toColumns(m), updatedAt: sql`greatest(clock_timestamp(), ${missions.updatedAt} + interval '1 millisecond')` })
+      .where(and(eq(missions.id, id),
+        sql`date_trunc('milliseconds', ${missions.updatedAt}) = ${expected ?? existing.updatedAt.toISOString()}::timestamptz`))
       .returning();
+    if (!updated.length) return NextResponse.json({
+      ok: false, error: "Mission wurde inzwischen geändert. Bitte den aktuellen Stand erneut zum Bearbeiten öffnen.",
+    }, { status: 409 });
 
     const audited = await writeAudit("MISSION_UPDATED", id, {
+      authenticatedUser: (() => {
+        const auth = resolveAuth(req);
+        return auth.ok ? auth.actor.userId ?? auth.actor.auditId : null;
+      })(),
       title: m.title,
       scope: m.scope,
       symbol: m.symbol,

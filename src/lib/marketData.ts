@@ -31,6 +31,7 @@ import {
 } from "./marketDataErrors";
 import { structuredLog } from "./logger";
 import { telemetry } from "./telemetry";
+import { localCandles, localSeries, localPaperMode } from "./marketdata/localPrices";
 import { tryNormalizeVenueSymbol } from "../symbols/normalize";
 import {
   CRYPTO_BASES,
@@ -49,7 +50,7 @@ const candleCache = (registeredState.mktCandleCache ??= new Map());
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 
-export type Quote = { symbol: string; price: number; source: "binance" | "yahoo" | "static" | "cache"; ts: number };
+export type Quote = { symbol: string; price: number; source: "binance" | "yahoo" | "static" | "cache" | "synthetic"; ts: number };
 
 /**
  * @deprecated seit Task 01 (Market Universe).
@@ -349,6 +350,10 @@ async function yahooCandles(symbol: string, interval: string, limit: number): Pr
 export async function getQuote(symbolRaw: string): Promise<Quote> {
   const symbol = sanitizeSymbol(symbolRaw);
   if (!symbol) throw new Error(`Ungültiges Symbol: ${String(symbolRaw).slice(0, 40)}`);
+  if (localPaperMode()) {
+    const ts = Date.now();
+    return { symbol, price: localSeries(symbol)(ts), source: "synthetic", ts };
+  }
   const cached = quoteCache.get(symbol);
 
   if (cached && Date.now() - cached.ts < QUOTE_TTL_MS) {
@@ -392,6 +397,7 @@ export function setLiveQuote(symbolRaw: string, price: number, ts = Date.now()):
 export function getQuoteSync(symbolRaw: string): number | null {
   const symbol = sanitizeSymbol(symbolRaw);
   if (!symbol) return null;
+  if (localPaperMode()) return localSeries(symbol)(Date.now());
   const cached = quoteCache.get(symbol);
   if (cached) return cached.price;
   return staticPriceFor(symbol) ?? null;
@@ -467,6 +473,7 @@ export async function getCandles(
     });
   }
 
+  if (localPaperMode()) return localCandles(symbol, interval, limit);
   const key = `${symbol}:${interval}:${limit}`;
   const cached = candleCache.get(key);
   if (cached && Date.now() - cached.ts < CANDLE_TTL_MS) return cached.candles;
@@ -553,7 +560,7 @@ function fetchFailedLogMessage(
 export interface CandleFallbackResult {
   candles: Candle[];
   /** `live` = frischer Abruf/frischer Cache (< TTL); `cache` = bewusster Stale-Fallback. */
-  source: "live" | "cache";
+  source: "live" | "cache" | "synthetic";
   /** `true`, wenn der Fallback einen veralteten Cache-Eintrag verwendet. */
   stale: boolean;
   /** Alter des Cache-Eintrags in ms (nur bei stale). */
@@ -577,7 +584,7 @@ export async function getCandlesWithFallback(
 ): Promise<CandleFallbackResult> {
   try {
     const candles = await getCandles(symbolRaw, intervalRaw, limitRaw);
-    return { candles, source: "live", stale: false, ageMs: null };
+    return { candles, source: localPaperMode() ? "synthetic" : "live", stale: false, ageMs: null };
   } catch (err) {
     if (!(err instanceof MarketDataFetchError)) throw err;
     const symbol = sanitizeSymbol(symbolRaw);
@@ -641,6 +648,7 @@ export async function yahooScreener(
   maxPriceRaw = 5,
   countRaw = 25
 ): Promise<ScreenerCandidate[]> {
+  if (localPaperMode()) return [];
   if (typeof scrIdRaw !== "string" || !/^[a-z][a-z0-9_]{2,40}$/i.test(scrIdRaw)) {
     throw new Error("Ungültiger Screener-Identifier");
   }

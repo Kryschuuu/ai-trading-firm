@@ -84,6 +84,7 @@ class RuleDb {
   calls = 0;
   writes: Array<{ kind: "insert" | "update"; values: Record<string, unknown> }> = [];
   failure: Error | null = null;
+  async execute() { this.touch(); }
 
   touch() {
     this.calls++;
@@ -98,6 +99,7 @@ class RuleDb {
       from: (table: unknown) => { assert.equal(table, tradeRules); return result; },
       where: () => result,
       limit: () => result,
+      orderBy: () => result,
     });
     return result;
   }
@@ -118,7 +120,7 @@ class RuleDb {
       this.writes.push({ kind: "update", values });
       const current = this.updateRows.shift();
       assert.ok(current, "unerwartete Rule-Mutation");
-      const rows = [{ ...current, ...values }];
+      const rows = [{ ...current, ...values, updatedAt: new Date() }];
       return Object.assign(Promise.resolve(rows), { returning: () => rows });
     } }) };
   }
@@ -208,7 +210,8 @@ function actionRequest(body: unknown, headers = credential("operator"), id = row
 }
 
 function prepareAction(action: string) {
-  const current = row(action === "pause" || action === "rollback" ? "ACTIVE" : "DRAFT");
+  const current = row(action === "pause" || action === "rollback" ? "ACTIVE" : "DRAFT",
+    action === "activate" ? { previousVersionId: null } : {});
   db.reads = [[current], [current]]; // Route-Lookup + Service-Lookup
   db.updateRows = [current];
   if (action === "activate") db.reads.push([]); // andere aktive Versionen
@@ -222,7 +225,7 @@ function prepareAction(action: string) {
 function prepareCreate(activate = false) {
   db.reads = [[]];
   if (activate) {
-    db.reads.push([row()], []);
+    db.reads.push([row("DRAFT", { previousVersionId: null })], []);
     db.updateRows = [row()];
   }
 }
@@ -349,7 +352,7 @@ test("SEC-06: activate=false legt auch in flacher Form nur einen Draft an", asyn
 
 test("SEC-06: Operator-Änderungen erzeugen nur einen Draft, die aktive Version bleibt unangetastet", async () => {
   const active = row("ACTIVE");
-  db.reads = [[active]];
+  db.reads = [[active], [active]];
   const res = await post(request({ ...SPEC, name: "Revised draft", activate: false }, credential("operator")));
   assert.equal(res.status, 200);
   const body = await res.json();
@@ -363,7 +366,8 @@ test("SEC-06: Operator-Änderungen erzeugen nur einen Draft, die aktive Version 
 test("SEC-06: idempotentes Upsert ohne Freigabe ist keine Mutation", async () => {
   const validated = sanitizeRuleSpec(SPEC);
   assert.ok(validated.ok);
-  const active = row("ACTIVE", { signature: ruleSignature(validated.spec) });
+  const active = row("ACTIVE", { signature: ruleSignature(validated.spec), window: validated.spec.window,
+    rationale: validated.spec.rationale, riskScore: String(validated.spec.riskScore) });
   db.reads = [[active]];
   const res = await post(request({ rule: SPEC, activate: false }, credential("operator")));
   assert.equal(res.status, 200);
@@ -389,7 +393,7 @@ test("SEC-06: MANUAL-Autorität schützt handgepflegte Regeln vor automatischen 
   assert.deepEqual(audits, []);
 
   // MANUAL darf MANUAL weiterhin versionieren.
-  db.reads = [[active]];
+  db.reads = [[active], [active]];
   const allowed = await upsertRuleSpec({ ...SPEC, name: "Manual revision", sourceRole: "MANUAL" } as unknown as RuleSpec, "operator", null, "MANUAL");
   assert.equal(allowed.reason, "NEW_VERSION");
   assert.equal(allowed.created, true);

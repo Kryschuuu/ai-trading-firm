@@ -58,7 +58,7 @@ before(async () => {
   process.env.DATABASE_URL =
     "postgresql://postgres:postgres@127.0.0.1:55439/postgres";
   await pool.query(`CREATE TABLE positions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),symbol text NOT NULL,status text NOT NULL);
-    CREATE TABLE order_intents(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),account text NOT NULL DEFAULT 'PAPER',symbol text NOT NULL,side text NOT NULL,qty numeric NOT NULL,status text NOT NULL DEFAULT 'RESERVED',reason text,created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE order_intents(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),account text NOT NULL DEFAULT 'PAPER',symbol text NOT NULL,side text NOT NULL,qty numeric NOT NULL,status text NOT NULL DEFAULT 'RESERVED',reason text,execution_key text,created_at timestamptz NOT NULL DEFAULT now());
     CREATE UNIQUE INDEX order_intents_reserved_symbol_unique ON order_intents(symbol) WHERE status='RESERVED'`);
 });
 after(async () => {

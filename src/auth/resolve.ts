@@ -15,6 +15,7 @@
  *   - kein Token, Modus token-required → 401 UNAUTHORIZED (AUTH_NOT_CONFIGURED)
  */
 import { tokenEquals } from "@/lib/tokenCompare";
+import { accountForToken } from "./personalAccounts";
 import { readSession, sessionActor } from "@/lib/authSession";
 import {
   ADMIN_TOKEN_FLAG,
@@ -101,12 +102,21 @@ export function resolveAuth(
     return success(actor, principalFromCredential({ actor, flag: VIEWER_TOKEN_FLAG, token: viewerTok, env }));
   }
 
+  const account = accountForToken(presented.firm || presented.bearer, env);
+  if (account) {
+    const actor = { ...buildActor(account.role, "personal-token", env), userId: account.id };
+    return success(actor, principalFromCredential({ actor, flag: "user", token: account.id, env }));
+  }
+
   // SEC-01: Die Session bindet ein aktuelles Credential, keine gespeicherten
   // Rechte. Header und Session teilen dieselbe serverseitige Rollenprojektion.
   // Header schlagen weiterhin Session (curl/CLI bleibt identisch).
   const session = readSession(req, env);
   const actor = session ? sessionActor(session, env) : null;
   if (actor && session) {
+    if (actor.userId) {
+      return success(actor, principalFromCredential({ actor, flag: "user", token: actor.userId, env }));
+    }
     return success(
       actor,
       principalFromSession({

@@ -121,6 +121,7 @@ before(async () => {
     );
     CREATE INDEX positions_open_idx ON positions (symbol) WHERE status = 'OPEN';
     CREATE TABLE order_intents (
+      execution_key text,
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       account text NOT NULL DEFAULT 'PAPER',
       symbol text NOT NULL,

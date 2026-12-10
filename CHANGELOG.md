@@ -21,10 +21,21 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/de/1.1.0/) ·
 Versionierung: [SemVer](https://semver.org/lang/de/) (0.x: Breaking Changes sind
 erlaubt, solange sie hier dokumentiert sind).
 
-> **Status-Header:** **Beta** · Dokumentationsstand **2026-10-30** · Code-Version **0.17.7** ·
+> **Status-Header:** **Beta** · Dokumentationsstand **2026-12-10** · Code-Version **0.18.0** ·
 > Kanonische Quelle der Version: `package.json` (siehe [`VERSION.md`](VERSION.md)).
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-12-10
+
+### Added
+
+- **Gemeinsames Paper-Portfolio:** Persönliche Zugangstokens mit Viewer-,
+  Operator- und Admin-Rollen, konfliktgeschützte Missionen und Regelversionen
+  sowie ein lokaler synthetischer Kursfeed ohne laufende API-Kosten. Trigger,
+  Position und Equity-Snapshot werden gemeinsam gebucht; dauerhafte
+  Ausführungsschlüssel verhindern Wiederholungen nach Neustart.
+  Einrichtung und additive Migration: [Paper-Trading](docs/PAPER_TRADING.md#gemeinsames-depot-persönliche-zugänge-und-offline-betrieb).
 
 ### Fixed
 

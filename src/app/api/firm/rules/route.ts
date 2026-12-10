@@ -16,7 +16,6 @@ import {
   ruleFeedback,
   listRuleExecutions,
 } from "@/lib/ruleService";
-import { checkRateLimit } from "@/lib/apiAuth";
 import { API_RULE_SOURCE_ROLE, rejectClientActorFields, ruleActor } from "@/lib/ruleActor";
 import { requirePermission } from "@/auth";
 import { publicErrorMessage } from "@/lib/secrets";
@@ -122,11 +121,18 @@ export async function POST(req: Request) {
     }
     // Ein Actor für Erstellung UND optionale Freigabe, niemals aus dem Body.
     const actor = ruleActor(req);
-    const upsert = await upsertRuleSpec(validated.spec, actor, null, "MANUAL");
+    const expected = body.expectedActiveId;
+    if (activate && process.env.FIRM_USERS && expected === undefined) {
+      return NextResponse.json({ ok: false, error: "expectedActiveId erforderlich (null bei Erstanlage)" }, { status: 428 });
+    }
+    if (expected !== undefined && expected !== null && typeof expected !== "string") {
+      return NextResponse.json({ ok: false, error: "expectedActiveId muss eine Regel-ID oder null sein" }, { status: 400 });
+    }
+    const upsert = await upsertRuleSpec(validated.spec, actor, null, "MANUAL", expected);
     if (!upsert.ok || !upsert.rule) {
       return NextResponse.json(
         { ok: false, error: upsert.error ?? "Speichern fehlgeschlagen" },
-        { status: 500 }
+        { status: upsert.reason === "CONFLICT" ? 409 : 500 }
       );
     }
     let rule = upsert.rule;

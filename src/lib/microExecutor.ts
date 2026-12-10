@@ -60,6 +60,7 @@ import { checkClusterExposure, loadClusterLimitsConfig } from "./clusterExposure
 import { computeBookDepth, type BookLevelInput } from "./bookDepth";
 import { bookDepthVerdict } from "./bookDepthProvenance";
 import { getCandles, sanitizeSymbol, setLiveQuote } from "./marketData";
+import { localPaperMode, localSeries } from "./marketdata/localPrices";
 import { MarketDataFetchError } from "./marketDataErrors";
 import {
   SUPPORTED_TIMEFRAME_MS,
@@ -1239,8 +1240,6 @@ export function createPaperRuleAdapter(opts?: {
             at: new Date().toISOString(),
           };
         }
-        await syncPaperBrokerWithDb(broker);
-
         // GAP-03: Positions-ID übernehmen (Journal-Verknüpfung, ohne
         // Schema-Änderung an `positions`).
         const journalPosRef: { value: { id: string; createdAt: Date } | null } = { value: null };
@@ -1255,6 +1254,19 @@ export function createPaperRuleAdapter(opts?: {
           },
           {
             account: "PAPER",
+            executionKey: `rule:${ctx.ruleId}:${ctx.snapshot.ts}`,
+            beforeFill: async tx => {
+              const [rule] = await tx.select({ status: tradeRules.status }).from(tradeRules)
+                .where(eq(tradeRules.id, ctx.ruleId)).for("share");
+              if (rule?.status !== "ACTIVE") return "RULE_NOT_ACTIVE";
+              const [usage] = await tx.select({
+                today: sql<number>`count(*) filter (where ${ruleExecutions.createdAt} >= ${startOfBerlinDay()})::int`,
+                last: sql<Date | null>`max(${ruleExecutions.createdAt})`.mapWith(ruleExecutions.createdAt),
+              }).from(ruleExecutions).where(and(eq(ruleExecutions.ruleId, ctx.ruleId), eq(ruleExecutions.status, "TRIGGERED")));
+              if (usage.today >= ctx.spec.window.maxExecutionsPerDay) return "RULE_DAILY_LIMIT";
+              if (usage.last && Date.now() - usage.last.getTime() < ctx.spec.window.cooldownMinutes * 60_000) return "RULE_COOLDOWN";
+              await syncPaperBrokerWithDb(broker, { tx });
+            },
             executionQuality: {id:`${ctx.ruleId}:${ctx.snapshot.ts}`,at:started,elapsedMs:performance.now()-startedMono,strategy:`rule:${ctx.ruleId}`,quoteCurrency:symbol.includes("/") ? symbol.split("/")[1]:"UNKNOWN",price:{value:ctx.snapshot.price,eventTime:ctx.snapshot.ts,availableAt:started,inputHash:executionInputHash({price:ctx.snapshot.price,ts:ctx.snapshot.ts,symbol})}},
             persistPosition: async (tx, f) => {
               const [pos] = await tx.insert(positionsTable).values({
@@ -1271,6 +1283,19 @@ export function createPaperRuleAdapter(opts?: {
                 status: "OPEN",
               }).returning({ id: positionsTable.id, createdAt: positionsTable.createdAt });
               journalPosRef.value = pos ?? null;
+              await tx.insert(ruleExecutions).values({
+                ruleId: ctx.ruleId,
+                missionId: ctx.missionId,
+                symbol,
+                status: "TRIGGERED",
+                triggerPrice: String(ctx.snapshot.price),
+                triggerVolume: String(ctx.snapshot.volume),
+                snapshot: ctx.snapshot as unknown as object,
+                evaluated: { conditions: ctx.spec.condition },
+                fill: f as unknown as object,
+                orderId: f.orderId,
+                latencyMicros: ctx.evalMicros,
+              });
 
               if (ctx.missionId) {
                 await tx
@@ -1278,6 +1303,7 @@ export function createPaperRuleAdapter(opts?: {
                   .set({ status: "ACTIVE", updatedAt: new Date() })
                   .where(eq(missionsTable.id, ctx.missionId));
               }
+              await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE", tx);
             },
           }
         );
@@ -1350,27 +1376,8 @@ export function createPaperRuleAdapter(opts?: {
             });
           }
         }
-        try {
-          await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE");
-        } catch {
-          /* Kurvenpunkt optional */
-        }
-
         const totalMicros = Math.round((Date.now() - started) * 1000);
         const evalMicros = Math.min(ctx.evalMicros, totalMicros);
-        await db.insert(ruleExecutions).values({
-          ruleId: ctx.ruleId,
-          missionId: ctx.missionId,
-          symbol,
-          status: "TRIGGERED",
-          triggerPrice: String(ctx.snapshot.price),
-          triggerVolume: String(ctx.snapshot.volume),
-          snapshot: ctx.snapshot as unknown as object,
-          evaluated: { conditions: ctx.spec.condition },
-          fill: fill as unknown as object,
-          orderId: fill.orderId,
-          latencyMicros: evalMicros,
-        });
         await ruleAudit(
           "RULE_TRIGGERED",
           "INFO",
@@ -2345,6 +2352,16 @@ export class SimulatedFeed implements MarketFeed {
     this.candleStart = Math.floor(Date.now() / 60_000) * 60_000;
     this.candleOpen = this.price;
     this.timer = setInterval(() => {
+      if (localPaperMode()) {
+        const ts = Date.now();
+        for (const sym of this.symbols) {
+          const symbol = sanitizeSymbol(sym);
+          if (symbol) onTick({ kind: "trade", symbol, ts, price: localSeries(symbol)(ts), qty: 1 });
+        }
+        this.tickCount++;
+        this.lastTickAt = new Date(ts).toISOString();
+        return;
+      }
       i++;
       const wave = Math.sin(i / 9) * 0.006 + Math.sin(i / 41) * 0.004;
       const noise = (rand() - 0.5) * 0.004;
@@ -2462,7 +2479,7 @@ export async function startMicroService(opts?: {
     adapter: opts?.adapter,
     options: opts?.options,
   });
-  const feed = opts?.feed ?? new BinanceTradeFeed(symbols);
+  const feed = opts?.feed ?? (localPaperMode() ? new SimulatedFeed(symbols) : new BinanceTradeFeed(symbols));
   executor.registerFeed(feed);
   for (const symbol of symbols) {
     executor.addSymbol(symbol, "5m");

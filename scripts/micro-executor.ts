@@ -10,6 +10,7 @@
  * gemacht und keine Pipeline gestartet — Intelligenz und Latenz sind getrennt.
  */
 import "dotenv/config";
+import { localPaperMode } from "../src/lib/marketdata/localPrices";
 import http from "node:http";
 import {
   MicroExecutor,
@@ -42,7 +43,7 @@ async function main(): Promise<void> {
     .split(",")
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
-  const feedName = (process.env.MICRO_FEED || "binance").toLowerCase();
+  const feedName = localPaperMode() ? "sim" : (process.env.MICRO_FEED || "binance").toLowerCase();
   const refreshMs = envInt("MICRO_RULE_REFRESH_MS", 30_000, 5_000, 600_000);
   const healthPort = envInt("MICRO_HEALTH_PORT", 3380, 1024, 65535);
   // Fairness-Drossel: eine dauerhaft geblockte Regel pausiert nach jedem

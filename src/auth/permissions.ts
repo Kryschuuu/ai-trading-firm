@@ -90,7 +90,7 @@ export function buildActor(
   source: Actor["source"],
   env: Record<string, string | undefined>
 ): Actor {
-  const elevated = role === "operator" && !adminTokenConfigured(env);
+  const elevated = role === "operator" && !env.FIRM_USERS && !adminTokenConfigured(env);
   const effectiveRole: Role = elevated ? "admin" : role;
   const permissions = permissionsForRole(effectiveRole);
   // Defense in Depth: live.gate (Task 11) darf ausschließlich über die
