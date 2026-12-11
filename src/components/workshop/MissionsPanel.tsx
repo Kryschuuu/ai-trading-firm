@@ -43,6 +43,7 @@ const FALLBACK_SCOPES: MissionScopeDto[] = [
 ];
 
 type FormState = {
+  expectedUpdatedAt?: string;
   id: string | null;
   title: string;
   objective: string;
@@ -153,6 +154,7 @@ export default function MissionsPanel({
   function editMission(m: MissionRow) {
     setForm({
       id: m.id,
+      expectedUpdatedAt: m.updatedAt,
       title: m.title,
       objective: m.objective,
       scope: (m.scope ?? "SINGLE_SYMBOL").toUpperCase(),
@@ -202,6 +204,7 @@ export default function MissionsPanel({
     setSaving(true);
     const payload = {
       id: form.id ?? undefined,
+      expectedUpdatedAt: form.expectedUpdatedAt,
       title: form.title.trim(),
       objective: form.objective.trim(),
       scope: form.scope,
@@ -228,6 +231,7 @@ export default function MissionsPanel({
     }
     if (err) {
       setError(err);
+      if (res.status === 409) onChanged();
       return;
     }
     setOkMsg(

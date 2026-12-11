@@ -53,6 +53,7 @@ export async function GET(req: Request = new Request("http://localhost/api")): P
         active: status.active,
         state: status.state,
         role: status.role,
+        userId: status.userId,
         elevated: status.elevated,
         open: status.open,
         remainingS: status.lifetime.remainingS,

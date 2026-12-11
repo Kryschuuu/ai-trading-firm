@@ -1,6 +1,6 @@
 # Paper-Trading — Market Data & deterministische Execution-Simulation (Task 03)
 
-> **Status-Header:** **Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.17.7 (Beta) · Vollabgleich offen — [DC-06](audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md)
+> **Status-Header:** **Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.18.0 (Beta) · Vollabgleich offen — [DC-06](audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md)
 
 Dieses Dokument beschreibt, wie die Plattform von **statischem Paper-Trading**
 (feste Watchlist + statisches Preisbuch) auf eine **broker-unabhängige
@@ -486,3 +486,59 @@ wiedergegeben; Scope und stabile Adapter-IDs sind für Restart-Sicherheit Pflich
 Kein Benchmark verändert Sizing, Preisentscheidung oder Risk-/Live-Gates.
 
 [Migration, Operations-Worker und Read-API](../src/executionQuality/README.md).
+
+## Gemeinsames Depot: persönliche Zugänge und Offline-Betrieb
+
+Vor dem Upgrade Web-App und Worker anhalten und auf der bestehenden Datenbank
+`drizzle/2026-12-08_paper_execution_key.sql` anwenden. Das Skript ergänzt eine
+nullable Spalte und einen eindeutigen Index. Es ist wiederholbar; Positionen,
+frühere Buchungen und Historie werden nicht umgeschrieben. Danach alle Prozesse
+mit der neuen Version starten. Die Wiederholungssperre gilt für neue Buchungen.
+Regelausführungen erhalten ihren Schlüssel aus Regel-ID und Kerzenzeit,
+genehmigte Vorschläge aus ihrer Proposal-ID. Bei direkten Aufrufen des
+Paper-Adapters muss der Aufrufer für sichere Wiederholungen dieselbe
+`clientOrderId` oder `orderIntentId` erneut senden; ohne solchen Schlüssel
+können zwei zeitlich getrennte, identische manuelle Aufträge nicht als Retry
+erkannt werden.
+
+Persönliche Zugänge in `.env` als **einzeilige** Liste konfigurieren:
+
+```dotenv
+AUTH_MODE=token-required
+FIRM_USERS='[{"id":"anna","role":"admin","sha256":"<Hash von Annas Token>"},{"id":"ben","role":"viewer","sha256":"<Hash von Bens Token>"}]'
+PAPER_MODE=synthetic
+```
+
+Je Person einen eigenen zufälligen Token mit `openssl rand -hex 32` erzeugen.
+Für die Konfiguration dessen SHA-256 über die Zeichen **ohne Zeilenumbruch**
+berechnen (z. B. `read -rs token; printf %s "$token" | sha256sum; unset token`).
+Das separate `FIRM_SESSION_SECRET` bleibt erforderlich. Nutzer melden sich im
+Dashboard mit ihrem persönlichen Token an; die Antwort von `GET /api/auth/me`
+nennt die eigene `userId`. Alle nutzen dasselbe bestehende Portfolio. `viewer`
+liest, `operator` pflegt Entwürfe und Missionen, `admin` darf zusätzlich Regeln
+aktivieren, archivieren und zurückrollen. Ein Rollenwechsel, Tokenwechsel oder
+Entfernen eines Eintrags mit anschließendem Dienstneustart entzieht alten
+Sitzungen dieses Nutzers die Berechtigung.
+
+Die bisherigen Rollen-Tokens bleiben aus Kompatibilitätsgründen gültig und
+teilen sich ihre jeweilige Identität. Für ausschließlich persönliche
+Zurechenbarkeit diese Tokens aus der Konfiguration entfernen; insbesondere
+`AUTH_MODE=local-open` darf für Mehrnutzerbetrieb nicht ohne `FIRM_USERS`
+verwendet werden. Tokens sind zufällige Zugangsschlüssel, keine menschlich
+gewählten Passwörter; die gespeicherten SHA-256-Werte sind nicht als
+Passwort-Hashes geeignet.
+
+Bei Regelaktionen und Missionsänderungen sendet der Client im Mehrnutzerbetrieb
+`expectedUpdatedAt` aus dem gelesenen Datensatz. Zum direkten Anlegen und
+Aktivieren ist `expectedActiveId` die gelesene aktive Regel-ID für Symbol und
+Mission (`null` bei Erstanlage). Ein fehlender Pflichtwert ergibt HTTP 428,
+ein überholter Stand HTTP 409. Entwürfe sind eigene Versionen: Hat inzwischen
+jemand eine andere Version aktiviert, lässt sich der alte Entwurf nicht mehr
+über diese hinweg aktivieren.
+
+`PAPER_MODE=synthetic` in Web-App **und** Worker verwendet lokal simulierte
+Kurse für Paper-Fills, Indikatorkerzen und Ticks. Keine Marktdaten-API und
+kein API-Schlüssel sind dafür nötig. Gleicher Seed, gleiches Symbol und
+gleicher Zeitpunkt ergeben in beiden Prozessen denselben Kurs. Die Kurse
+sind keine historischen Börsennotierungen. Der Mikro-Worker benötigt für die
+Ausführung aktiver Regeln nur die lokale PostgreSQL-Datenbank, keinen LLM.

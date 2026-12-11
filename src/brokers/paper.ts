@@ -190,6 +190,8 @@ export class PaperBrokerAdapter implements BrokerAdapter {
     // Positions-Insert eine atomare Einheit bilden.
     const fill: Fill = await this.paperBroker.submitAtomic(order, {
       account: "PAPER",
+      executionKey: req.clientOrderId ? `client:${req.clientOrderId}` :
+        req.orderIntentId ? `intent:${req.orderIntentId}` : undefined,
       persistPosition: async (tx, f) => {
         // Dynamischer Import, um Zirkularität zu vermeiden (Adapter →
         // Broker → DB-Schema — Schema importiert bereits Broker-Typen

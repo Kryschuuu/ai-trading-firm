@@ -8,7 +8,7 @@ Ein lauffähiges Referenz-Setup für ein Team spezialisierter KI-Agenten (CEO, R
 > es dient Bildungszwecken und privater Nutzung auf eigene Gefahr
 > (Disclaimer: [../README.md](../README.md)).
 
-**Version:** `v0.17.7` (Beta) (siehe `package.json`, [../VERSION.md](../VERSION.md) + [../CHANGELOG.md](../CHANGELOG.md)).
+**Version:** `v0.18.0` (Beta) (siehe `package.json`, [../VERSION.md](../VERSION.md) + [../CHANGELOG.md](../CHANGELOG.md)).
 
 **Versionierung:** Öffentliches v0.x.x-Schema (SemVer 0.x = Beta) seit
 2026-09-23. Ältere Abschnitte und Audit-Reports nennen teils die interne
@@ -23,7 +23,7 @@ eingetragen sind. [Anleitung und Sicherheitsabwägung](HOWTO_LAN_SESSION.md).
 ein unabhängiges `FIRM_SESSION_SECRET`; alle Instanzen neu starten und erneut
 anmelden. [Konfiguration und Migration](../CONFIGURATION.md#session-sicherheit-sec-01-v13627).
 
-**Security-Upgrade v1.36.28:** SEC-03 ist behoben: Next.js ≥ 16.4.1 (im Lockfile aktuell 16.4.3) und gepatchte
+**Security-Upgrade v1.36.28:** SEC-03 ist behoben: Next.js ≥ 16.5.1 (im Lockfile aktuell 16.5.1) und gepatchte
 native Bildverarbeitung. Für Linux und Windows: `npm ci`,
 `npm run test:security:next`, frischer Build und Neustart aller Instanzen.
 [Upgrade-Runbook](security/README.md#nextjs-upgrade-sec-03).
@@ -38,7 +38,7 @@ Operator und Admin sowie bestehende Browser-Sessions bleiben leseberechtigt.
 Alle Instanzen neu ausrollen; direkte Clients senden ihr vorhandenes
 Read-Credential. [Upgrade-Runbook](security/README.md#sensible-dashboard-read-apis-sec-02).
 
-**Security-Upgrade v1.36.30:** SEC-04 ist behoben: `ws` exakt auf 8.21.3 gepinnt
+**Security-Upgrade v1.36.30:** SEC-04 ist behoben: `ws` exakt auf 8.23.2 gepinnt
 (inklusive transitiver Kopien), der Bitunix-WebSocket-Client verbindet nur mit
 gepatchter Bibliothek und kappt Nachrichtengrößen hart. `npm ci`,
 `npm run test:security:ws`, Neustart aller Prozesse.

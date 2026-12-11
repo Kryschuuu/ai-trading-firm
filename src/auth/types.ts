@@ -40,6 +40,7 @@ export const ACTOR_SOURCES = [
   "admin-token",
   "api-token",
   "viewer-token",
+  "personal-token",
   "api-session",
 ] as const;
 export type ActorSource = (typeof ACTOR_SOURCES)[number];
@@ -51,6 +52,7 @@ export type ActorSource = (typeof ACTOR_SOURCES)[number];
  * damit bestehende Control-Plane-Tests (`actor === "admin"`) halten.
  */
 export type Actor = {
+  userId?: string;
   role: Role;
   /** Rolle nach Single-Admin-Elevation (Operator ohne FIRM_ADMIN_TOKEN → admin). */
   effectiveRole: Role;
@@ -107,6 +109,7 @@ export type AuthSuccess = {
 export type AuthResolution = AuthSuccess | AuthFailure;
 
 export type PublicActor = {
+  userId?: string;
   role: Role;
   effectiveRole: Role;
   source: ActorSource;
@@ -116,6 +119,7 @@ export type PublicActor = {
 
 export function toPublicActor(actor: Actor): PublicActor {
   return {
+    ...(actor.userId ? { userId: actor.userId } : {}),
     role: actor.role,
     effectiveRole: actor.effectiveRole,
     source: actor.source,

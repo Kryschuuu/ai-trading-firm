@@ -39,7 +39,7 @@ export const API_RULE_SOURCE_ROLE = "MANUAL" as const;
 export function ruleActor(req: Request): string {
   const resolution = resolveAuth(req);
   if (!resolution.ok) throw new Error("Rule audit requires an authenticated actor");
-  return resolution.actor.auditId;
+  return resolution.actor.userId ? `user:${resolution.actor.userId}` : resolution.actor.auditId;
 }
 
 /**

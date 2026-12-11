@@ -9,7 +9,7 @@
 > **Status:** Kanonische Installationsanleitung ist jetzt in [`docs/INSTALL.md`](docs/INSTALL.md) (CachyOS, Variante A/B, Schritt für Schritt).  
 > **Flag-Referenz:** Alle Env-Flags mit sicheren Defaults stehen in [`CONFIGURATION.md`](CONFIGURATION.md).  
 > **Windows:** [`docs/INSTALL-WINDOWS.md`](docs/INSTALL-WINDOWS.md)  
-> **Code-Version:** v0.17.7 (Beta; Legacy-Zählung `v1.x.x` ist archiviert — siehe [`CHANGELOG.md`](CHANGELOG.md))
+> **Code-Version:** v0.18.0 (Beta; Legacy-Zählung `v1.x.x` ist archiviert — siehe [`CHANGELOG.md`](CHANGELOG.md))
 
 Diese Datei ist ein kurzer Einstieg — Details in den verlinkten Dokumenten.
 
@@ -56,7 +56,7 @@ direkte Clients senden für diese sechs GET-Endpunkte ein vorhandenes Viewer-,
 Operator- oder Admin-Credential. Browser verwenden ihre signierte HttpOnly-
 Session automatisch. [Upgrade-Runbook](docs/security/README.md#sensible-dashboard-read-apis-sec-02).
 
-**SEC-04:** Die WebSocket-Bibliothek `ws` ist exakt auf 8.21.3 gepinnt; ältere
+**SEC-04:** Die WebSocket-Bibliothek `ws` ist exakt auf 8.23.2 gepinnt; ältere
 Stände sind verwundbar. Ausschließlich mit `npm ci` aus dem Lockfile
 installieren, danach `npm ls ws --all` und `npm run test:security:ws` ausführen
 und alle Prozesse neu starten. [Upgrade-Runbook](docs/security/README.md#ws-upgrade-sec-04).

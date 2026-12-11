@@ -195,6 +195,7 @@ export type SessionSnapshot = {
     active: boolean;
     state: SessionState;
     role: string | null;
+    userId?: string;
     remainingS: number;
     maxLifeRemainingS: number;
     renewInS: number;
@@ -250,6 +251,7 @@ export function parseSessionStatus(json: unknown, observedAt: number = Date.now(
       active: bool(session.active),
       state,
       role: typeof session.role === "string" ? session.role : null,
+      userId: typeof session.userId === "string" ? session.userId : undefined,
       remainingS: int(session.remainingS),
       maxLifeRemainingS: int(session.maxLifeRemainingS),
       renewInS: int(session.renewInS, 15),
@@ -345,7 +347,7 @@ export function describeSession(
     };
   }
   const apiPart = firmApi.configured
-    ? `Firm-API: eingetragen${firmApi.admin ? " (Admin" : " ("}${firmApi.operator ? "+Operator" : ""}${
+    ? !(firmApi.admin || firmApi.operator || firmApi.viewer) ? "Firm-API: persönliche Zugänge" : `Firm-API: eingetragen${firmApi.admin ? " (Admin" : " ("}${firmApi.operator ? "+Operator" : ""}${
         firmApi.viewer ? "+Viewer" : ""
       })`
     : "Firm-API: KEIN Token gesetzt";
@@ -357,7 +359,7 @@ export function describeSession(
     case "active":
     case "expiring":
       return {
-        label: `${apiPart} · angemeldet als ${ROLE_LABEL[session.role ?? ""] ?? session.role ?? "unbekannt"} · ${life}`,
+        label: `${apiPart} · angemeldet als ${session.userId ? `${session.userId} · ` : ""}${ROLE_LABEL[session.role ?? ""] ?? session.role ?? "unbekannt"} · ${life}`,
         warning: session.state === "expiring",
       };
     case "renewable":

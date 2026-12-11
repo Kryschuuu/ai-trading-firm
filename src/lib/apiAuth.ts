@@ -100,6 +100,7 @@ export function checkApiToken(req: Request): Response | null {
 
   const got = req.headers.get("x-firm-token") ?? "";
   if (tokenEquals(got, expected)) return null;
+  if (process.env.FIRM_USERS) return requirePermission(req, "firm.write");
 
   // SEC-01: Auch dieser Legacy-Guard darf nur aktuell serverseitig abgeleitete
   // Session-Rechte verwenden — niemals Permissions aus einem Cookie-Snapshot.

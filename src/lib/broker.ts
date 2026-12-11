@@ -621,6 +621,9 @@ export class PaperBroker {
     order: Order,
     opts?: {
       account?: string;
+      executionKey?: string;
+      /** Unter der Kontosperre prüfen, bevor der RAM-Ledger einen Fill erhält. */
+      beforeFill?: (tx: Tx) => Promise<string | void>;
       executionQuality?: DecisionContext;
       persistPosition?: (tx: Tx, fill: Fill) => Promise<void>;
     }
@@ -630,9 +633,14 @@ export class PaperBroker {
     const captureScope = process.env.EXECUTION_QUALITY_SCOPE;
     if (capture && (!captureScope || !/^[A-Za-z0-9_.-]{1,64}$/.test(captureScope))) throw new Error("MISSING_CAPTURE_SCOPE");
     const submittedAt = Date.now(), submittedMono = performance.now();
-    let pendingQualityFill: Fill | null = null;
+    let pendingFill: Fill | null = null;
     try {
       return await withAccountLock(account, async (tx) => {
+        if (opts?.executionKey) {
+          const [prior] = await tx.select({ id: orderIntents.id }).from(orderIntents)
+            .where(and(eq(orderIntents.account, account), eq(orderIntents.executionKey, opts.executionKey))).limit(1);
+          if (prior) return reject(order, "ALREADY_EXECUTED");
+        }
         const qualityClientId=opts?.executionQuality ? `paper-${digest([captureScope,opts.executionQuality.id,order.symbol]).slice(0,40)}`:null;
         if (capture && qualityClientId) {
           const [prior]=await tx.select({payload:executionQualityIntents.payload}).from(executionQualityIntents).where(and(eq(executionQualityIntents.venue,"PAPER"),eq(executionQualityIntents.mode,"paper"),eq(executionQualityIntents.scope,captureScope!),eq(executionQualityIntents.clientOrderId,qualityClientId))).limit(1);
@@ -694,8 +702,10 @@ export class PaperBroker {
         // 3) Dieselbe Guard-/Fill-Logik wie bisher, jetzt aber exklusiv:
         //    kein anderer Prozess kann zwischen Guard-Prüfung und Fill
         //    denselben Kontostand sehen.
+        const blocked = await opts?.beforeFill?.(tx);
+        if (blocked) return reject(order, blocked);
         const fill = this.submit(order);
-        if (capture && fill.status === "FILLED") pendingQualityFill = fill;
+        if (fill.status === "FILLED") pendingFill = fill;
         let qualityIntentId: string | null = null;
         const filled =
           fill.status === "FILLED" && Number.isFinite(fill.fillPrice) && fill.fillPrice > 0;
@@ -721,6 +731,7 @@ export class PaperBroker {
                   side: order.side,
                   qty: String(order.qty),
                   status: "RESERVED",
+                  executionKey: opts?.executionKey,
                 })
                 .onConflictDoNothing({
                   target: orderIntents.symbol,
@@ -760,7 +771,7 @@ export class PaperBroker {
           // sonst zeigt der Prozessspeicher eine Position, die nie persistiert
           // wurde (Quelle der Wahrheit bleibt die DB).
           this.rollbackInMemoryFill(order, fill);
-          pendingQualityFill = null;
+          pendingFill = null;
           const [rejectedIntent] = await tx.insert(orderIntents).values({
             account,
             symbol,
@@ -795,7 +806,7 @@ export class PaperBroker {
         return fill;
       });
     } catch (e) {
-      if (pendingQualityFill) this.rollbackInMemoryFill(order, pendingQualityFill);
+      if (pendingFill) this.rollbackInMemoryFill(order, pendingFill);
       if (e instanceof OrderIntentConflictError) {
         return reject(order, `POSITION_ALREADY_OPEN:${e.symbol} (DB-Reservierung, mehrprozess-sicher)`);
       }

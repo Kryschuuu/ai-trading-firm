@@ -19,10 +19,15 @@ test("ASA-04 snapshot reads Berlin-day counts and latest trigger from PostgreSQL
   const oldUrl = process.env.DATABASE_URL;
   const globals = globalThis as typeof globalThis & { __arenaNextJsPostgresqlPool?: Pool; __arenaNextJsPostgresqlDb?: unknown };
   let pool: Pool | undefined;
+  const idleErrors: Error[] = [];
   try {
     await postgres.initialise(); await postgres.start();
     process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${port}/postgres`;
     pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    // pg meldet Fehler ungenutzter Clients über den Pool; ohne Listener wird
+    // eine Verbindungstrennung beim Shutdown zur ungefangenen Ausnahme.
+    // Während des eigentlichen Tests bleiben solche Fehler ein Fehlschlag.
+    pool.on("error", (error) => { idleErrors.push(error); });
     await pool.query(`
       CREATE TABLE trade_rules (id uuid primary key, rule_key uuid not null, version integer not null, status text not null,
         name text not null, symbol text not null, mission_id uuid, condition jsonb not null, action jsonb not null,
@@ -42,6 +47,7 @@ test("ASA-04 snapshot reads Berlin-day counts and latest trigger from PostgreSQL
     assert.equal(snapshot.countRows[0].c, 1);
     assert.ok(snapshot.countRows[0].lastFiredAt instanceof Date);
     assert.ok(Math.abs(Date.now() - snapshot.countRows[0].lastFiredAt!.getTime()) < 30_000);
+    assert.deepEqual(idleErrors, []);
   } finally {
     await globals.__arenaNextJsPostgresqlPool?.end();
     delete globals.__arenaNextJsPostgresqlPool; delete globals.__arenaNextJsPostgresqlDb;

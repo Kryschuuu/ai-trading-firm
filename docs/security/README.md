@@ -1,10 +1,20 @@
 # Security — Übersicht & Härtung
 
-> **Status-Header:** **Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.17.7 (Beta) · Vollabgleich offen — [DC-06](../audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md)
+> **Status-Header:** **Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.18.0 (Beta) · Vollabgleich offen — [DC-06](../audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md)
 
 > **Zweck:** Zentrale Anlaufstelle für Security-Themen — aggregiert offene Critical/High Findings aus allen Audits, beschreibt Security-Modell, Auth, RBAC, Rate-Limiting und Härtungsmaßnahmen.
 
 ## Security-Modell (Kurzfassung)
+
+### Abhängigkeitsstand 0.18.0
+
+Der Stand verwendet exakt `next@16.5.1` und `ws@8.23.2` samt gleichlautendem
+Override. Der WebSocket-Laufzeitguard verlangt mindestens `8.23.0` und sperrt
+damit auch die von GHSA-37g9-w4hg-h9qr betroffenen Versionen. Das Lockfile
+hebt zugleich die betroffenen transitiven Pakete (darunter `cross-spawn`) an.
+Vor Freigabe müssen `npm ci`, `npm audit --audit-level=high` und die
+Security-Suites erfolgreich durchlaufen; ein späterer Audit kann neue
+Meldungen ergeben.
 
 **Prinzip:** Die KI schlägt vor — der Code entscheidet. Alle Sicherheitsgrenzen liegen außerhalb der Agentenlogik, in kompiliertem Code.
 
@@ -184,8 +194,8 @@ und P&L-Daten sind aber genauso sensibel wie der Report.
 ## Next.js-Upgrade (SEC-03)
 
 **v1.36.28:** Next.js ist exakt gepinnt; der damalige Mindestfix der Advisories war
-16.3.4, nach den Folge-Advisories vom 2026-10-27 liegt der Gate-Floor bei **16.4.1**
-und **aktuell im Lockfile: 16.4.3** (`package.json`, Stand 2026-10-27). Das Release
+16.3.4, nach weiteren Advisories liegt der Gate-Floor bei **16.5.1**
+und **aktuell im Lockfile: 16.5.1** (`package.json`, Stand 2026-12-10). Das Release
 nutzt die gepatchte AVIF-/SVG-Bildverarbeitung mit **sharp 0.35.5**, passenden
 libvips-Paketen **1.3.4** (Floor 1.3.3) sowie **libheif 1.23.2**. Die gesamte Kette
 ist relevant, nicht allein die Versionsnummer von Next.js. v1.36.27 lieferte
@@ -234,8 +244,8 @@ Next.js 16.3.1 aus.
 
 ## ws-Upgrade (SEC-04)
 
-**v1.36.30:** Die WebSocket-Bibliothek `ws` ist exakt auf **8.21.3** gepinnt
-(Mindestfix der Advisories: **8.21.0**). Bis v1.36.29 stand im Manifest die Range
+**v0.18.0:** Die WebSocket-Bibliothek `ws` ist exakt auf **8.23.2** gepinnt
+(Mindestfix der Advisories: **8.23.0**). Bis v1.36.29 stand im Manifest die Range
 `^8.18.0` — sie ließ jederzeit eine verwundbare Installation zu, unabhängig davon,
 was gerade im Lockfile stand. `ws` ist die einzige Bibliothek, die im Betrieb eine
 dauerhafte Verbindung zu einem externen Netzwerk-Peer hält (Bitunix-Public-WS).
@@ -296,10 +306,10 @@ die den fail-closed Schritt `npm audit --audit-level=high --omit=dev` im Workflo
 |-------|--------|-------|----------|-----|
 | `sharp` (optionalDependency von `next`) | 0.35.4 | **0.35.5** | GHSA-wq5f-xc86-pv6w / CVE-2026-96889 (librsvg über den AVIF-Pfad) | `overrides` in `package.json` (2026-10-06) |
 | `source-map-js` (transitiv über `postcss`/`next`) | 1.2.1 | **1.2.2** | GHSA-68fv-2mgg-jv7q (Event-Loop-DoS über indizierte Source-Map-Sektionen) | `overrides` in `package.json` (2026-10-06) |
-| `next` & `eslint-config-next` | 16.3.8 | **16.4.3** (Floor **16.4.1**) | GHSA-2464-fhr4-w9xw (Image Optimization SVG RCE), GHSA-p3m5-59mp-jv5r (Server Actions DoS), GHSA-673q-mjm6-r5xr (`use cache` TypedArray RCE) | Exakter Pin in `package.json` + Lockfile-Update (2026-10-27) |
+| `next` & `eslint-config-next` | 16.3.8 | **16.5.1** (Floor **16.5.1**) | GHSA-2464-fhr4-w9xw, GHSA-p3m5-59mp-jv5r, GHSA-673q-mjm6-r5xr und neuere Advisories | Exakter Pin in `package.json` + Lockfile-Update (2026-12-10) |
 
 - Der SEC-03-Gate-Floor in `tests/sec03.nextDependencies.test.ts` wurde auf
-  `next >= 16.4.1`, `sharp >= 0.35.5` **und** `source-map-js >= 1.2.2` angehoben — gleiches Prinzip
+  `next >= 16.5.1`, `sharp >= 0.35.5` **und** `source-map-js >= 1.2.2` angehoben — gleiches Prinzip
   wie SEC-04: Der Gate-Floor darf nie weicher sein als das Advisory. Die
   `@img/sharp-libvips-*`-Binaries liegen mit dem Sprung bei 1.3.4 (Floor 1.3.3).
 - **Konsistenz-Detail:** Parallel zum Override wurde der Install-Script-Eintrag in

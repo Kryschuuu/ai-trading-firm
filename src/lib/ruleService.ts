@@ -21,6 +21,7 @@ import { TradeRulesNotificationListener } from "./tradeRulesNotificationListener
  * Regel“, wodurch er immer konsistent mit der letzten Aktivierung arbeitet.
  */
 import { db } from "@/db";
+import { isDeepStrictEqual } from "node:util";
 import {
   tradeRules,
   ruleExecutions,
@@ -37,6 +38,27 @@ import { getLimits } from "./riskGuard";
 import { writeAuditRecord, type AuditWriteOutcome } from "./auditSink";
 
 export type RuleRow = typeof tradeRules.$inferSelect;
+
+type RuleTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type AuditArgs = Parameters<typeof ruleAudit>;
+/** Auch der erste Entwurf (noch ohne sperrbare Zeile) wird serialisiert.
+ * Audit erst nach dem Commit über die bestehende, separate Audit-Verbindung. */
+async function writeRules<T>(work: (tx: RuleTx, audit: (...args: AuditArgs) => void) => Promise<T>): Promise<T> {
+  const audits: AuditArgs[] = [];
+  const result = await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('firm:trade_rules'))`);
+    return work(tx, (...args) => { audits.push(args); });
+  });
+  for (const args of audits) await ruleAudit(...args);
+  return result;
+}
+
+const ruleConflict = { ok: false, error: "Regel wurde inzwischen geändert. Bitte neu laden." } as const;
+function stale(row: RuleRow, expected?: string): boolean {
+  return expected !== undefined && row.updatedAt.toISOString() !== expected;
+}
+/** Die Revisionsmarke bleibt auch bei zwei Änderungen in derselben Millisekunde eindeutig. */
+const nextRuleTime = sql`greatest(clock_timestamp(), ${tradeRules.updatedAt} + interval '1 millisecond')`;
 
 /**
  * Audit-Eintrag ohne Engine-Import (bleibt LLM-frei).
@@ -140,10 +162,12 @@ export async function upsertRuleSpec(
   spec: RuleSpec,
   by: string,
   sourceAgentId?: string | null,
-  sourceMode: "SIGMA" | "FALLBACK" | "MANUAL" = "SIGMA"
+  sourceMode: "SIGMA" | "FALLBACK" | "MANUAL" = "SIGMA",
+  expectedActiveId?: string | null
 ): Promise<UpsertResult> {
+  return writeRules(async (tx, audit) => {
   const signature = ruleSignature(spec);
-  const active = await db
+  const active = await tx
     .select()
     .from(tradeRules)
     .where(
@@ -156,7 +180,13 @@ export async function upsertRuleSpec(
     .limit(1);
 
   // Idempotenz: identische Regel ist bereits aktiv → nichts tun.
-  if (active[0] && active[0].signature === signature) {
+  if (expectedActiveId !== undefined && (active[0]?.id ?? null) !== expectedActiveId) {
+    return { ...ruleConflict, reason: "CONFLICT" };
+  }
+  if (active[0] && active[0].signature === signature &&
+      (sourceMode !== "MANUAL" || (isDeepStrictEqual(active[0].window, spec.window) &&
+       active[0].name === spec.name && (active[0].rationale ?? "") === (spec.rationale ?? "") &&
+       Number(active[0].riskScore) === spec.riskScore))) {
     return { ok: true, rule: active[0], created: false, changed: false, reason: "IDEMPOTENT" };
   }
 
@@ -171,10 +201,12 @@ export async function upsertRuleSpec(
     return { ok: true, rule: active[0], created: false, changed: false, reason: "MANUAL_AUTHORITY" };
   }
 
-  const newVersion = active[0]?.version != null ? active[0].version + 1 : 1;
   const ruleKey = active[0]?.ruleKey ?? crypto.randomUUID();
+  const [last] = active[0] ? await tx.select({ version: tradeRules.version }).from(tradeRules)
+    .where(eq(tradeRules.ruleKey, ruleKey)).orderBy(desc(tradeRules.version)).limit(1) : [];
+  const newVersion = (last?.version ?? 0) + 1;
 
-  const [row] = await db
+  const [row] = await tx
     .insert(tradeRules)
     .values({
       ruleKey,
@@ -196,7 +228,7 @@ export async function upsertRuleSpec(
     })
     .returning();
 
-  await ruleAudit(
+  audit(
     "RULE_CREATED",
     "INFO",
     {
@@ -214,6 +246,7 @@ export async function upsertRuleSpec(
     sourceAgentId
   );
   return { ok: true, rule: row, created: true, changed: active[0]?.ruleKey === ruleKey, reason: "NEW_VERSION" };
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -229,14 +262,15 @@ export type RuleActionOutcome =
  * desselben Symbols/Mandats. Der Mikro-Executor sieht beim nächsten
  * Cache-Reload (oder per Invalidation) nur noch die neue Version.
  */
-export async function activateRule(ruleId: string, by: string): Promise<RuleActionOutcome> {
-  return db.transaction(async (tx) => {
+export async function activateRule(ruleId: string, by: string, expected?: string): Promise<RuleActionOutcome> {
+  return writeRules(async (tx, audit) => {
     const [row] = await tx.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
     if (!row) return { ok: false as const, error: "Regel nicht gefunden" };
+    if (stale(row, expected)) return ruleConflict;
     if (row.status === "ACTIVE") {
       return { ok: true, rule: row, detail: "bereits aktiv" };
     }
-    if (row.status === "SUPERSEDED" || row.status === "ARCHIVED") {
+    if (row.status !== "DRAFT" && row.status !== "PAUSED") {
       return { ok: false as const, error: `Regel ist ${row.status} — kann nicht reaktiviert werden (neue Version oder Rollback nutzen)` };
     }
 
@@ -252,6 +286,8 @@ export async function activateRule(ruleId: string, by: string): Promise<RuleActi
         )
       );
 
+    if ((row.status === "DRAFT" && (others[0]?.id ?? null) !== row.previousVersionId) ||
+        (row.status === "PAUSED" && others.length > 0)) return ruleConflict;
     for (const other of others) {
       await tx
         .update(tradeRules)
@@ -259,18 +295,18 @@ export async function activateRule(ruleId: string, by: string): Promise<RuleActi
           status: "SUPERSEDED",
           deactivatedAt: new Date(),
           supersededById: row.id,
-          updatedAt: new Date(),
+          updatedAt: nextRuleTime,
         })
         .where(eq(tradeRules.id, other.id));
     }
 
     const [updated] = await tx
       .update(tradeRules)
-      .set({ status: "ACTIVE", activatedAt: new Date(), deactivatedAt: null, updatedAt: new Date() })
+      .set({ status: "ACTIVE", activatedAt: new Date(), deactivatedAt: null, updatedAt: nextRuleTime })
       .where(eq(tradeRules.id, row.id))
       .returning();
 
-    await ruleAudit(
+    audit(
       "RULE_ACTIVATED",
       "WARN",
       { ruleId: row.id, version: row.version, symbol: row.symbol, by, superseded: others.map((o) => `${o.id}@v${o.version}`) },
@@ -282,46 +318,55 @@ export async function activateRule(ruleId: string, by: string): Promise<RuleActi
 }
 
 /** Pausieren: Regel bleibt erhalten, wird aber nicht mehr ausgeführt. */
-export async function pauseRule(ruleId: string, by: string): Promise<RuleActionOutcome> {
-  const [row] = await db.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
+export async function pauseRule(ruleId: string, by: string, expected?: string): Promise<RuleActionOutcome> {
+  return writeRules(async (tx, audit) => {
+  const [row] = await tx.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
   if (!row) return { ok: false, error: "Regel nicht gefunden" };
+  if (stale(row, expected)) return ruleConflict;
   if (row.status !== "ACTIVE") return { ok: false, error: `Nur ACTIVE-Regeln können pausiert werden (Status: ${row.status})` };
-  const [updated] = await db
+  const [updated] = await tx
     .update(tradeRules)
-    .set({ status: "PAUSED", deactivatedAt: new Date(), updatedAt: new Date() })
+    .set({ status: "PAUSED", deactivatedAt: new Date(), updatedAt: nextRuleTime })
     .where(eq(tradeRules.id, ruleId))
     .returning();
-  await ruleAudit("RULE_PAUSED", "WARN", { ruleId, version: row.version, by }, row.missionId, row.sourceAgentId);
+  audit("RULE_PAUSED", "WARN", { ruleId, version: row.version, by }, row.missionId, row.sourceAgentId);
   return { ok: true, rule: updated, detail: "pausiert" };
+  });
 }
 
-export async function archiveRule(ruleId: string, by: string): Promise<RuleActionOutcome> {
-  const [row] = await db.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
+export async function archiveRule(ruleId: string, by: string, expected?: string): Promise<RuleActionOutcome> {
+  return writeRules(async (tx, audit) => {
+  const [row] = await tx.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
   if (!row) return { ok: false, error: "Regel nicht gefunden" };
+  if (stale(row, expected)) return ruleConflict;
   if (row.status === "ACTIVE" || row.status === "SUPERSEDED") {
     return { ok: false, error: `Regel ist ${row.status} — erst pausieren bzw. Rollback der aktiven Version nutzen` };
   }
-  const [updated] = await db
+  const [updated] = await tx
     .update(tradeRules)
-    .set({ status: "ARCHIVED", deactivatedAt: new Date(), updatedAt: new Date() })
+    .set({ status: "ARCHIVED", deactivatedAt: new Date(), updatedAt: nextRuleTime })
     .where(eq(tradeRules.id, ruleId))
     .returning();
-  await ruleAudit("RULE_ARCHIVED", "INFO", { ruleId, version: row.version, by }, row.missionId, row.sourceAgentId);
+  audit("RULE_ARCHIVED", "INFO", { ruleId, version: row.version, by }, row.missionId, row.sourceAgentId);
   return { ok: true, rule: updated, detail: "archiviert" };
+  });
 }
 
 /** Abgelehnte (z. B. vom Risk-Gate verworfene) Regel-Entwürfe fürs Audit. */
-export async function rejectRule(ruleId: string, reason: string, by: string): Promise<RuleActionOutcome> {
-  const [row] = await db.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
+export async function rejectRule(ruleId: string, reason: string, by: string, expected?: string): Promise<RuleActionOutcome> {
+  return writeRules(async (tx, audit) => {
+  const [row] = await tx.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
   if (!row) return { ok: false, error: "Regel nicht gefunden" };
+  if (stale(row, expected)) return ruleConflict;
   if (row.status !== "DRAFT") return { ok: false, error: `Nur DRAFT-Regeln können abgelehnt werden (Status: ${row.status})` };
-  const [updated] = await db
+  const [updated] = await tx
     .update(tradeRules)
-    .set({ status: "REJECTED", deactivatedAt: new Date(), updatedAt: new Date() })
+    .set({ status: "REJECTED", deactivatedAt: new Date(), updatedAt: nextRuleTime })
     .where(eq(tradeRules.id, ruleId))
     .returning();
-  await ruleAudit("RULE_REJECTED", "WARN", { ruleId, version: row.version, reason, by }, row.missionId, row.sourceAgentId);
+  audit("RULE_REJECTED", "WARN", { ruleId, version: row.version, reason, by }, row.missionId, row.sourceAgentId);
   return { ok: true, rule: updated, detail: `abgelehnt: ${reason.slice(0, 200)}` };
+  });
 }
 
 /**
@@ -329,10 +374,11 @@ export async function rejectRule(ruleId: string, reason: string, by: string): Pr
  * SUPERSEDED. Atomar in einer Transaktion; danach sieht der Mikro-Executor
  * nach Cache-Reload wieder die alte Regel — der Stand der Welt ist die DB.
  */
-export async function rollbackRule(ruleId: string, by: string): Promise<RuleActionOutcome> {
-  return db.transaction(async (tx) => {
+export async function rollbackRule(ruleId: string, by: string, expected?: string): Promise<RuleActionOutcome> {
+  return writeRules(async (tx, audit) => {
     const [current] = await tx.select().from(tradeRules).where(eq(tradeRules.id, ruleId)).limit(1);
     if (!current) return { ok: false as const, error: "Regel nicht gefunden" };
+    if (stale(current, expected)) return ruleConflict;
     if (current.status !== "ACTIVE") {
       return { ok: false as const, error: `Rollback nur für ACTIVE-Regeln (Status: ${current.status})` };
     }
@@ -348,15 +394,15 @@ export async function rollbackRule(ruleId: string, by: string): Promise<RuleActi
 
     await tx
       .update(tradeRules)
-      .set({ status: "SUPERSEDED", deactivatedAt: new Date(), supersededById: prev.id, updatedAt: new Date() })
+      .set({ status: "SUPERSEDED", deactivatedAt: new Date(), supersededById: prev.id, updatedAt: nextRuleTime })
       .where(eq(tradeRules.id, current.id));
     const [rolledBack] = await tx
       .update(tradeRules)
-      .set({ status: "ACTIVE", supersededById: null, activatedAt: new Date(), deactivatedAt: null, updatedAt: new Date() })
+      .set({ status: "ACTIVE", supersededById: null, activatedAt: new Date(), deactivatedAt: null, updatedAt: nextRuleTime })
       .where(eq(tradeRules.id, prev.id))
       .returning();
 
-    await ruleAudit(
+    audit(
       "RULE_ROLLED_BACK",
       "CRITICAL",
       { from: current.id, to: prev.id, version: `${current.version} → ${prev.version}`, by },

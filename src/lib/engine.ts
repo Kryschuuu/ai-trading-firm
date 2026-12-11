@@ -1126,8 +1126,11 @@ export async function runAgentTurn(
       // verknüpfen kann — ohne Schema-Änderung an `positions`.
       const journalPosRef: { value: { id: string; createdAt: Date } | null } = { value: null };
       const fill = await broker.submitAtomic(order, {
+        executionKey: `proposal:${proposal.id}`,
+        beforeFill: async tx => { await syncPaperBrokerWithDb(broker, { tx }); },
         executionQuality: { id: proposal.id, at: executionDecisionAt, elapsedMs:performance.now()-executionDecisionMono, strategy: `mission:${missionId ?? "unattributed"}`, quoteCurrency: symbol.includes("/") ? symbol.split("/")[1]:"UNKNOWN" },
         persistPosition: async (tx, f) => {
+          await markProposalExecuted(tx, proposal.id);
           const [pos] = await tx.insert(positions).values({
             symbol: f.symbol,
             side: f.side,
@@ -1142,6 +1145,7 @@ export async function runAgentTurn(
           }).returning({ id: positions.id, createdAt: positions.createdAt });
           journalPosRef.value = pos ?? null;
           await tx.update(missions).set({ status: "ACTIVE", updatedAt: new Date() }).where(eq(missions.id, missionId));
+          await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE", tx);
         },
       });
       // H3: Schalter über den vollständigen Order-Status. Nur ein echter
@@ -1152,7 +1156,8 @@ export async function runAgentTurn(
 
       if (!filled) {
         const why = fill.reason ?? fill.status ?? "abgelehnt";
-        await db.update(proposals).set({ status: "AUTO_REJECTED", reason: why }).where(eq(proposals.id, proposal.id));
+        await db.update(proposals).set({ status: "AUTO_REJECTED", reason: why })
+          .where(and(eq(proposals.id, proposal.id), eq(proposals.status, "APPROVED")));
         trace.push(step("GUARDRAILS/BROKER", false, why));
         return { ...base, status: "BLOCKED", fill, guardrail: why, trace };
       }
@@ -1206,12 +1211,6 @@ export async function runAgentTurn(
         } catch (e) {
           console.error("[engine] trade journal (open):", e instanceof Error ? e.message : e);
         }
-      }
-
-      try {
-        await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE");
-      } catch {
-        /* Kurvenpunkt ist optional — das Orderbuch ist bereits sicher */
       }
 
       return { ...base, status: "EXECUTED", fill, trace };
@@ -1460,6 +1459,13 @@ export async function flattenAll(
  * proposedDetail ist die einzige Orderquelle; unbekannte/PENDING Proposals
  * werden fail-closed abgewiesen.
  */
+async function markProposalExecuted(tx: import("./broker").Tx, proposalId: string): Promise<void> {
+  const [claimed] = await tx.update(proposals).set({ status: "EXECUTED" })
+    .where(and(eq(proposals.id, proposalId), eq(proposals.status, "APPROVED")))
+    .returning({ id: proposals.id });
+  if (!claimed) throw new Error("PROPOSAL_NOT_APPROVED");
+}
+
 export async function executeApprovedProposal(
   proposalId: string,
   executorAgentId?: string
@@ -1535,8 +1541,11 @@ export async function executeApprovedProposal(
   // runAgentTurn/EXECUTOR-Pfad).
   const journalPosRef: { value: { id: string; createdAt: Date } | null } = { value: null };
   const fill = await broker.submitAtomic({ ...detail, side: detail.side as "LONG" | "SHORT" } as Order, {
+    executionKey: `proposal:${proposal.id}`,
+    beforeFill: async tx => { await syncPaperBrokerWithDb(broker, { tx }); },
     executionQuality: { id: proposal.id, at: proposal.createdAt.getTime(), strategy: `mission:${proposal.missionId ?? "unattributed"}`, quoteCurrency: String(detail.symbol).includes("/") ? String(detail.symbol).split("/")[1]:"UNKNOWN" },
     persistPosition: async (tx, f) => {
+      await markProposalExecuted(tx, proposal.id);
       const [pos] = await tx.insert(positions).values({
         symbol: f.symbol, side: f.side, qty: String(f.qty),
         entryPrice: String(f.fillPrice), currentPrice: String(f.fillPrice),
@@ -1548,6 +1557,7 @@ export async function executeApprovedProposal(
       if (proposal.missionId) {
         await tx.update(missions).set({ status: "ACTIVE", updatedAt: new Date() }).where(eq(missions.id, proposal.missionId));
       }
+      await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE", tx);
     },
   });
   const filled = fill.status === "FILLED" && Number.isFinite(fill.fillPrice) && fill.fillPrice > 0;
@@ -1555,11 +1565,11 @@ export async function executeApprovedProposal(
     proposalId, order: proposal.proposedDetail, fill,
   }, proposal.missionId ?? undefined, executorAgentId);
   if (!filled) {
-    await db.update(proposals).set({ status: "AUTO_REJECTED", reason: fill.reason ?? fill.status }).where(eq(proposals.id, proposalId));
+    await db.update(proposals).set({ status: "AUTO_REJECTED", reason: fill.reason ?? fill.status })
+      .where(and(eq(proposals.id, proposalId), eq(proposals.status, "APPROVED")));
     return { ...base, status: "BLOCKED", fill, guardrail: fill.reason ?? fill.status };
   }
 
-  await db.update(proposals).set({ status: "EXECUTED", reason: "Filled by approved-proposal executor" }).where(eq(proposals.id, proposalId));
   if (journalPosRef.value) {
     try {
       let candles: Candle[] = [];
@@ -1620,7 +1630,6 @@ export async function executeApprovedProposal(
     }
   }
 
-  try { await writeEquitySnapshot(broker.accountEquity, broker.freeCash, broker.openPositions, "TRADE"); } catch { /* optional */ }
   return { ...base, status: "EXECUTED", fill };
 }
 

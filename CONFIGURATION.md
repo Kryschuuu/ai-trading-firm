@@ -1,7 +1,7 @@
 # Installation & Konfiguration
 
 > **Status-Header (Task 12):** **Implementiert** (Tasks 1–13) ·
-> Dokumentationsstand **2026-09-24** · Code-Version **v0.17.7** (Prompt-Budget
+> Dokumentationsstand **2026-09-24** · Code-Version **v0.18.0** (Prompt-Budget
 > und Batch-Analyse nachgezogen, §5)
 >
 > **Hinweis Versionierung:** Ab 2026-09-23 gilt das öffentliche v0.x.x-Schema
@@ -139,7 +139,7 @@ Vier Regeln, alle in `src/auth/authMode.ts` (SSoT) geprüft:
 
 1. **Produktion ohne Token startet nicht.** `NODE_ENV=production` (genau das setzt
    `npm run start` / `deploy/ai-trading-firm.service`) und kein
-   `FIRM_ADMIN_TOKEN`/`FIRM_API_TOKEN`/`FIRM_VIEWER_TOKEN` ⇒ der Boot-Guard in
+   `FIRM_ADMIN_TOKEN`/`FIRM_API_TOKEN`/`FIRM_VIEWER_TOKEN` und keine `FIRM_USERS` ⇒ der Boot-Guard in
    `src/instrumentation.ts` wirft `ConfigurationError`
    (`AUTH_NOT_CONFIGURED`) und der Server bricht ab. `next build` ist ausgenommen
    (`NEXT_PHASE=phase-production-build`) — ein Build ist kein Server.
@@ -192,19 +192,21 @@ Details: [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md), Befund C1 in
 
 ## Rule-Governance (SEC-06, v1.36.34)
 
-Für echte Multi-Role-Trennung müssen `FIRM_ADMIN_TOKEN` und `FIRM_API_TOKEN`
+Ohne persönliche Zugänge müssen für die Trennung von Admin und Operator `FIRM_ADMIN_TOKEN` und `FIRM_API_TOKEN`
 verschieden sein. Operatoren besitzen `strategy.rules.write` (Drafts
 anlegen/versionieren, pausieren, ablehnen); Admins zusätzlich
 `strategy.rules.activate`, `strategy.rules.rollback` und `strategy.rules.archive`.
 Der manuelle Makro-Start verlangt ebenfalls `strategy.rules.activate`.
 
-**Kompatibilität:** Ohne konfigurierten Admin-Token ist der Operator weiterhin
+**Kompatibilität:** Ohne persönliche Zugänge und ohne konfigurierten Admin-Token ist der Operator weiterhin
 Single-Admin mit effektiven Admin-Rechten. `local-open` ist ein lokaler
 Single-User-Modus, keine Rollen-Isolation. Der interne Makro-Scheduler bleibt
 an die bestehende `REQUIRE_HUMAN_APPROVAL`-Policy gebunden; für ausschließlich
 manuelle Freigaben muss dieses Flag `true` sein. Keine neue Variable erforderlich.
 
 [API-Vertrag und Upgrade](docs/security/README.md#rule-governance-sec-06).
+
+[Persönliche Zugänge einrichten und Paper-Worker offline betreiben](docs/PAPER_TRADING.md#gemeinsames-depot-persönliche-zugänge-und-offline-betrieb).
 
 ## Session-Sicherheit (SEC-01, v1.36.27)
 
@@ -1107,6 +1109,7 @@ Details und sichere Endpoint-Auswahl: [`docs/ALPACA.md`](docs/ALPACA.md).
 | `FIRM_ADMIN_TOKEN` | *(leer)* | Admin-Token (RBAC) |
 | `FIRM_API_TOKEN` | *(leer)* | Operator-Credential für `POST`/`PUT` und sensible Dashboard-Reads (`firm.read`); `scripts/setup-cachyos.sh` erzeugt eines |
 | `FIRM_VIEWER_TOKEN` | *(leer)* | Viewer-Credential für sensible Dashboard-Reads (`firm.read`), ohne Schreibrechte |
+| `FIRM_USERS` | *(leer)* | JSON-Liste persönlicher Zugänge (`id`, `role`, `sha256`); aktiviert den geschützten Mehrnutzerbetrieb ohne Operator-Elevation |
 | `FIRM_SESSION_SECRET` | *(leer; kein Fallback)* | Unabhängiger zufälliger Session-Signierschlüssel, mindestens 32 Zeichen; Pflicht für Sessions und Produktion mit Tokens (SEC-01) |
 | `FIRM_SESSION_IDLE_TTL_S` | `900` | Idle-Frist der Browser-Sitzung in Sekunden (60 … 86 400), `0` ⇒ Default; wird über `POST /api/auth/refresh` verlängert (v1.39.0) |
 | `FIRM_SESSION_MAX_LIFE_S` | `86400` | Absolute Grenze ab Anmeldung in Sekunden (600 … 7 d, ≥ Idle); Verlängerungen verschieben sie nicht (v1.39.0) |
@@ -1150,7 +1153,7 @@ Details und sichere Endpoint-Auswahl: [`docs/ALPACA.md`](docs/ALPACA.md).
 | --- | --- | --- |
 | `MICRO_HEALTH_PORT` | `3380` | Health-Port des Micro-Executors (Bounds [1024, 65535], `scripts/micro-executor.ts`) |
 | `CAPABILITY_STRICT` | Warnung außerhalb Produktion; strict bei `NODE_ENV=production` | Der exakte Wert `true` aktiviert den Throw-Modus außerhalb der Produktion. In Produktion ist strict unabhängig vom Flag-Wert; `CAPABILITY_STRICT=false` deaktiviert ihn nicht. Details: `docs/CAPABILITIES.md`. |
-| `MICRO_FEED` | `binance` | Preis-Feed des Micro-Executors: `binance` (WebSocket) oder `sim` (deterministischer Simulator; Feed-Klassen `simulator`/`sequence` in `src/lib/microExecutor.ts`) |
+| `MICRO_FEED` | `binance` | Preis-Feed des Micro-Executors: `binance` (WebSocket) oder `sim`. Bei `PAPER_MODE=synthetic` haben lokale simulierte Kurse für Ticks, Kerzen und Kursabfragen Vorrang, auch beim Aufwärmen des Workers. |
 | `MICRO_SEED_CANDLES` | `true` | Lädt die REST-Historie beim Start des Micro-Executors, damit die Indikatoren warm sind; `false` schaltet das Seeding ab (`scripts/micro-executor.ts`) |
 | `MICRO_SIM_INTERVAL_MS` | `250` | Tick-Rate des Simulator-Feeds in ms (Bounds [50, 5000]) — nur wirksam mit `MICRO_FEED=sim` |
 | `MICRO_BTC_REGIME_VETO` | `true` | BTC-Regime-Veto für den Mikro-Executor: neue Long-Einstiege werden bei bestätigtem `TREND_DOWN`/`CRASH` des Marktführers (BTC) blockiert (`src/lib/marketRegime.ts` + `src/lib/microExecutor.ts`); `false` schaltet ab. `UNKNOWN` blockiert nie. Nur Longs — Short existieren nicht |
