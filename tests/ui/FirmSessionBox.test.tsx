@@ -108,7 +108,7 @@ test("401: Auth-Hinweis und Token-Feld statt Datenbank-Diagnose", () => {
   const bar = renderBar(issue.needsLogin);
   assert.match(bar, /type="password"/, "das Token-Feld muss sofort sichtbar sein");
   assert.match(bar, /Anmelden/);
-  assert.match(bar, /FIRM_API_TOKEN/, "die Platzhalter-Anleitung nennt die Env-Variable");
+  assert.match(bar, /Persönlicher Zugangstoken oder Rollen-Token/, "der Platzhalter nennt beide Anmeldemöglichkeiten");
   assertNoDatabaseText(bar, "401-Balken");
 });
 
