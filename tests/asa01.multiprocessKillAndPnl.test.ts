@@ -187,6 +187,7 @@ const SCHEMA_SQL = `
   );
 
   CREATE TABLE IF NOT EXISTS public.order_intents (
+    execution_key text,
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     account text NOT NULL DEFAULT 'PAPER',
     symbol text NOT NULL,

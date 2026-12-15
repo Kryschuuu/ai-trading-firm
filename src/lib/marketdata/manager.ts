@@ -115,17 +115,12 @@ export class MarketDataManager {
   /** Löst eine Query (Instrument-ID oder Symbol) zu einem Instrument auf. */
   resolveInstrument(query: string): MarketInstrument | null {
     const q = query.trim().toUpperCase();
-    const all = this.registry.query({ pageSize: 500 }).items;
-
-    if (q.includes(":")) {
-      const exact = all.find((i) => i.id === q);
-      if (exact) return exact;
-    }
-    const bySymbol = all.filter((i) => i.symbol.toUpperCase() === q);
-    if (bySymbol.length) {
-      return bySymbol.find((i) => i.venue === "PAPER") ?? bySymbol[0];
-    }
-    return null;
+    this.registry.load();
+    if (q.includes(":")) return this.registry.get(q);
+    const paper = this.registry.find("PAPER", q);
+    if (paper) return paper;
+    const matches = this.registry.query({ search: `:${q}`, pageSize: 500 });
+    return matches.items.find(i => i.symbol.toUpperCase() === q) ?? null;
   }
 
   /** Baut die Failover-Kette für ein Instrument je Paper-Mode. */

@@ -14,7 +14,6 @@ import {
   rejectRule,
   getRule,
 } from "@/lib/ruleService";
-import { checkRateLimit } from "@/lib/apiAuth";
 import { requirePermission, RULE_ACTION_PERMISSIONS, type RuleLifecycleAction } from "@/auth";
 import { rejectClientActorFields, ruleActor } from "@/lib/ruleActor";
 import { publicErrorMessage } from "@/lib/secrets";
@@ -66,6 +65,13 @@ export async function POST(
     const action = body.action as RuleLifecycleAction;
     const actionDenied = requirePermission(req, RULE_ACTION_PERMISSIONS[action]);
     if (actionDenied) return actionDenied;
+    const expected = body.expectedUpdatedAt;
+    if (expected === undefined && process.env.FIRM_USERS) {
+      return NextResponse.json({ ok: false, error: "expectedUpdatedAt aus der gelesenen Regel erforderlich" }, { status: 428 });
+    }
+    if (expected !== undefined && typeof expected !== "string") {
+      return NextResponse.json({ ok: false, error: "expectedUpdatedAt muss ein Zeitstempel sein" }, { status: 400 });
+    }
     if (Object.hasOwn(body, "reason") && typeof body.reason !== "string") {
       return NextResponse.json({ ok: false, error: "reason muss ein String sein" }, { status: 400 });
     }
@@ -82,19 +88,19 @@ export async function POST(
     let outcome;
     switch (action) {
       case "activate":
-        outcome = await activateRule(id, actor);
+        outcome = await activateRule(id, actor, expected);
         break;
       case "pause":
-        outcome = await pauseRule(id, actor);
+        outcome = await pauseRule(id, actor, expected);
         break;
       case "archive":
-        outcome = await archiveRule(id, actor);
+        outcome = await archiveRule(id, actor, expected);
         break;
       case "rollback":
-        outcome = await rollbackRule(id, actor);
+        outcome = await rollbackRule(id, actor, expected);
         break;
       case "reject":
-        outcome = await rejectRule(id, typeof body.reason === "string" ? body.reason : "abgelehnt über API", actor);
+        outcome = await rejectRule(id, typeof body.reason === "string" ? body.reason : "abgelehnt über API", actor, expected);
         break;
       default:
         return NextResponse.json(

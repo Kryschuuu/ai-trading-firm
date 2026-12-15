@@ -1,6 +1,6 @@
 # Bitunix-Adapter (Task 07) — 7. Venue, USDT-M-Perpetuals
 
-**Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.17.7 (Beta) · Vollabgleich offen — [DC-06](audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md) · **Modul:** `src/brokers/bitunix/` · **Contract:** `BrokerAdapter` (+ Public-Market-Data über den Wrapper `src/marketdata/adapters/bitunix.ts`)
+**Bestandsdokument** · **Stand:** nicht datiert · **Code-Version:** v0.18.0 (Beta) · Vollabgleich offen — [DC-06](audits/2026-10-06-docs-code-audit/findings/DC-06-symbol-und-pfad-drift.md) · **Modul:** `src/brokers/bitunix/` · **Contract:** `BrokerAdapter` (+ Public-Market-Data über den Wrapper `src/marketdata/adapters/bitunix.ts`)
 **Status zum Stand:** Public REST/WS und Paper (Modus B) ausführbar. Live-Ausführung über den
 zentralen Live-Gate-Enforcer (Task 11) und eine **getrennte Broker-Ausführungs-Engine**
 (s. §5) — ohne bestandene Gate-Prüfung weiterhin `LiveTradingGateError`.
@@ -376,7 +376,7 @@ Subscribe: `{ op: "subscribe", args: [{ symbol, ch }] }`.
 Reconnect: exponentielles Backoff 250 ms … 8 s, danach Resubscribe aller Channels.
 Backoff ist in Tests injizierbar (`backoff?: (attempt) => ms`).
 
-**Härtung des Clients (SEC-04, v1.36.30):** `ws` ist exakt auf 8.21.3 gepinnt
+**Härtung des Clients (SEC-04, v0.18.0):** `ws` ist exakt auf 8.23.2 gepinnt
 (Floor `MIN_WS_VERSION` in `src/brokers/bitunix/ws.ts`). Vor jedem
 Verbindungsaufbau prüft `openHardenedWs()` die Version des tatsächlich
 installierten Pakets und verweigert bei älterem oder unklarem Stand den Socket

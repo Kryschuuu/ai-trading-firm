@@ -66,6 +66,7 @@ import {
   sessionSecretConfigurationError,
 } from "@/auth/authMode";
 import { buildActor } from "@/auth/permissions";
+import { ACCOUNT_ID, personalAccounts } from "@/auth/personalAccounts";
 import type { Actor } from "@/auth/types";
 import { tokenEquals } from "@/lib/tokenCompare";
 import { state, getOrCreateRegisteredState } from "@/lib/stateRegistry";
@@ -118,7 +119,11 @@ const CREDENTIALS = {
   "api-token": { flag: OPERATOR_TOKEN_FLAG, role: "operator" },
   "viewer-token": { flag: VIEWER_TOKEN_FLAG, role: "viewer" },
 } as const;
-type SessionCredential = keyof typeof CREDENTIALS;
+type SessionCredential = keyof typeof CREDENTIALS | `user:${string}`;
+
+function isPersonalCredential(value: string): value is `user:${string}` {
+  return value.startsWith("user:") && ACCOUNT_ID.test(value.slice(5));
+}
 
 /** Nur Identitaetsbindung und Lebenszyklus — keine Autorisierungs-Claims. */
 export type SessionPayload = {
@@ -259,7 +264,7 @@ export function sessionSecret(env: EnvLike = process.env): string {
 
 function isSessionCredential(value: unknown): value is SessionCredential {
   // Kein Prototyp-Lookup: z. B. "constructor" darf kein Credential werden.
-  return typeof value === "string" && Object.hasOwn(CREDENTIALS, value);
+  return typeof value === "string" && (Object.hasOwn(CREDENTIALS, value) || isPersonalCredential(value));
 }
 
 /**
@@ -269,6 +274,11 @@ function isSessionCredential(value: unknown): value is SessionCredential {
  * insbesondere der Admin-Slot, der Single-Admin-Elevation steuert.
  */
 function credentialEpoch(credential: SessionCredential, env: EnvLike, secret: string): string | null {
+  if (isPersonalCredential(credential)) {
+    const account = personalAccounts(env).find(a => a.id === credential.slice(5));
+    if (!account) return null;
+    return createHmac("sha256", secret).update(JSON.stringify([credential, account.role, account.sha256])).digest("base64url");
+  }
   if (!env[CREDENTIALS[credential].flag]) return null;
   const material = JSON.stringify([
     credential,
@@ -512,6 +522,10 @@ export function sessionActor(
   if (!secret) return null;
   const expectedEpoch = credentialEpoch(payload.credential, env, secret);
   if (!expectedEpoch || !tokenEquals(payload.authEpoch, expectedEpoch)) return null;
+  if (isPersonalCredential(payload.credential)) {
+    const account = personalAccounts(env).find(a => a.id === payload.credential.slice(5));
+    return account ? { ...buildActor(account.role, "api-session", env), userId: account.id } : null;
+  }
   return buildActor(CREDENTIALS[payload.credential].role, "api-session", env);
 }
 
@@ -857,7 +871,7 @@ export function issueSession(
   if (configError) {
     return { ok: false, error: configError.code, hint: configError.hint, status: 503 };
   }
-  const credential = actor.source;
+  const credential = actor.source === "personal-token" && actor.userId ? `user:${actor.userId}` : actor.source;
   if (mode.invalidValue !== null || !isSessionCredential(credential)) {
     return {
       ok: false,
@@ -870,8 +884,12 @@ export function issueSession(
   // Defense in Depth an der Issue-Grenze: ein inkonsistenter oder veralteter
   // Actor wird nicht signiert. Die Login-Route authentifiziert den Token ohne
   // vorhandene Session-Cookies; Rollenfelder aus dem Request sind wirkungslos.
-  const current = buildActor(CREDENTIALS[credential].role, credential, env);
+  const account = isPersonalCredential(credential) ? personalAccounts(env).find(a => a.id === actor.userId) : null;
+  const current = isPersonalCredential(credential)
+    ? account && buildActor(account.role, "personal-token", env)
+    : buildActor(CREDENTIALS[credential].role, credential, env);
   if (
+    !current ||
     actor.role !== current.role || actor.effectiveRole !== current.effectiveRole ||
     actor.elevated !== current.elevated || actor.auditId !== current.auditId ||
     !Array.isArray(actor.permissions) || actor.permissions.length !== current.permissions.length ||
@@ -1075,6 +1093,7 @@ export function renewSession(
  * Cookie des Anrufers.
  */
 export type SessionStatus = {
+  userId?: string;
   /** `true` = gueltige, autorisierende Browser-Session (readSession-Pfad). */
   active: boolean;
   /**
@@ -1139,6 +1158,7 @@ export function sessionStatus(req: Request, env: EnvLike = process.env, now: num
       const lifetime = sessionLifetime(payload, env, now);
       return {
         active: true,
+        userId: actor.userId,
         state: lifetime.remainingS <= sessionRenewWindowS(env) ? "expiring" : "active",
         role: actor.role,
         elevated: actor.elevated,

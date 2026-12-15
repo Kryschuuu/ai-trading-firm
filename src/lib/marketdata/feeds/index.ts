@@ -32,7 +32,8 @@ export function buildFeeds(
   };
   const binance = new BinanceFeed({ ...baseHttp, baseUrl: cfg.binanceBaseUrl });
   const yahoo = new YahooFeed({ ...baseHttp, baseUrl: cfg.yahooBaseUrl });
-  const synthetic = new SyntheticFeed({ seed: cfg.simulator.seed, basePrice: cfg.syntheticBasePrice });
+  const synthetic = new SyntheticFeed({ seed: cfg.simulator.seed, basePrice: cfg.syntheticBasePrice,
+    gemeinsameZeitbasis: cfg.paperMode === "synthetic" });
   const replay = new ReplayFeed(opts.store);
   const broker = opts.brokerAdapter
     ? new BrokerFeed(opts.brokerAdapter)

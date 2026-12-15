@@ -26,7 +26,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { getSharp } from "next/dist/server/image-optimizer/transform";
 
-const MIN_NEXT = "16.4.1";
+const MIN_NEXT = "16.5.1";
 const MIN_SHARP = "0.35.5";
 const MIN_SHARP_LIBVIPS = "1.3.3";
 const MIN_LIBHEIF = "1.23.2";
@@ -88,7 +88,7 @@ function assertRegistryArtifact(entry: PackageEntry, name: string, label: string
 
 test("SEC-03: Versions-Gate lehnt Downgrades, Ranges, Aliase und Prereleases ab", () => {
   for (const unsafe of [
-    undefined, null, 16, "", "16.3.1", "16.3.4", "16.3.8", "16.4.0", "15.5.24",
+    undefined, null, 16, "", "16.3.1", "16.3.4", "16.3.8", "16.4.0", "16.4.3", "16.4.4", "15.5.24",
     "^16.3.1", "^16.4.1", "~16.4.1", ">=16.4.1", "16.x", "*", "latest",
     "16.4.1-canary.0", "16.4.1+local", "16.4.1 || 16.3.1", "16.04.1",
     "npm:next@16.4.1", "file:../next", "git+https://example.invalid/next.git",
@@ -96,7 +96,7 @@ test("SEC-03: Versions-Gate lehnt Downgrades, Ranges, Aliase und Prereleases ab"
   ]) {
     assert.throws(() => assertPatchedVersion(unsafe, MIN_NEXT, "next"), { code: "ERR_ASSERTION" });
   }
-  for (const safe of ["16.4.1", "16.4.3", "16.10.0", "17.0.0"]) {
+  for (const safe of ["16.5.1", "16.10.0", "17.0.0"]) {
     assertPatchedVersion(safe, MIN_NEXT, "next");
   }
 });

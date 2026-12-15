@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { proposals } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { actorAuditId, requirePermission } from "@/auth";
 import { checkCsrfGuard } from "@/brokers/control-plane/guard";
 import { checkRateLimit } from "@/lib/apiAuth";
@@ -108,11 +108,13 @@ export async function POST(request: NextRequest, ctx: RouteContext) {
       throw e;
     }
 
-    await db.update(proposals).set({
+    const [claimed] = await db.update(proposals).set({
       status: "APPROVED",
       reviewedAt: new Date(),
       reason: proposal.reason ? `${proposal.reason} | Approved by ${approvedBy}` : `Approved by ${approvedBy}`,
-    }).where(eq(proposals.id, proposalId));
+    }).where(and(eq(proposals.id, proposalId), eq(proposals.status, "PENDING")))
+      .returning({ id: proposals.id });
+    if (!claimed) return NextResponse.json({ error: "Vorschlag wurde inzwischen bearbeitet." }, { status: 409 });
 
     // 2) Bestätigungs-Audit nach der Mutation — bei Totalverlust gemeldet, nicht verschluckt.
     const audited = await logAudit(

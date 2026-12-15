@@ -4,7 +4,7 @@
  *
  * Root Cause des Findings ist nicht die installierte Datei, sondern die
  * SemVer-Range im Manifest: `^8.18.0` erlaubt jede 8.x-Version und damit auch
- * die verwundbaren Staende < 8.21.0. Ein Lockfile schuetzt davor nur solange,
+ * die verwundbaren Staende < 8.23.0. Ein Lockfile schuetzt davor nur solange,
  * bis jemand `npm install`/`npm update` laeuft, das Lockfile neu erzeugt oder
  * ohne Lockfile installiert. Deshalb prueft dieses Gate die gesamte Kette:
  *
@@ -26,7 +26,7 @@ import { MIN_WS_VERSION } from "../src/brokers/bitunix/ws";
  * GHSA-58qx-3vcg-4xpx / CVE-2026-45736). Der Code-Floor darf hoeher, aber nie
  * niedriger liegen — sonst waere der Laufzeit-Guard weicher als das Advisory.
  */
-const ADVISORY_FLOOR = "8.21.0";
+const ADVISORY_FLOOR = "8.23.0";
 /** Die Typen muessen zur installierten Laufzeit-Major-Linie passen. */
 const WS_MAJOR = 8;
 
@@ -95,7 +95,7 @@ function assertRegistryArtifact(entry: PackageEntry, name: string, label: string
 
 test("SEC-04: Versions-Gate lehnt Ranges, Downgrades, Aliase und Prereleases ab", () => {
   for (const unsafe of [
-    undefined, null, 8, "", "8.0.0", "8.17.1", "8.18.0", "8.18.3", "8.20.0", "8.20.1",
+    undefined, null, 8, "", "8.0.0", "8.17.1", "8.18.0", "8.18.3", "8.20.0", "8.20.1", "8.21.3", "8.22.2",
     "^8.18.0", "^8.21.0", "~8.21.0", ">=8.21.0", "8.x", "*", "latest",
     "8.21.0-rc.1", "8.21.0+local", "8.21.0 || 8.18.0", "8.021.0",
     "npm:ws@8.21.3", "file:../ws", "git+https://example.invalid/ws.git",
@@ -103,7 +103,7 @@ test("SEC-04: Versions-Gate lehnt Ranges, Downgrades, Aliase und Prereleases ab"
   ]) {
     assert.throws(() => assertPatchedVersion(unsafe, ADVISORY_FLOOR, "ws"), { code: "ERR_ASSERTION" });
   }
-  for (const safe of ["8.21.0", "8.21.3", "8.22.0", "9.0.0"]) {
+  for (const safe of ["8.23.0", "8.23.2", "9.0.0"]) {
     assertPatchedVersion(safe, ADVISORY_FLOOR, "ws");
   }
 });

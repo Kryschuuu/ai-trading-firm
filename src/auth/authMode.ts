@@ -31,6 +31,8 @@
  * Produktion ohne Token geschlossen.
  */
 
+import { personalAccounts } from "./personalAccounts";
+
 /** Env-Flag, das den Modus explizit setzt. */
 export const AUTH_MODE_FLAG = "AUTH_MODE";
 
@@ -139,7 +141,7 @@ export function adminTokenConfigured(env: EnvLike = process.env): boolean {
 /** Irgendein Token konfiguriert? Definiert „Authentifizierung ist eingerichtet“. */
 export function anyTokenConfigured(env: EnvLike = process.env): boolean {
   return Boolean(
-    env[ADMIN_TOKEN_FLAG] || env[OPERATOR_TOKEN_FLAG] || env[VIEWER_TOKEN_FLAG]
+    env[ADMIN_TOKEN_FLAG] || env[OPERATOR_TOKEN_FLAG] || env[VIEWER_TOKEN_FLAG] || env.FIRM_USERS
   );
 }
 
@@ -254,6 +256,7 @@ export function authModeWarnings(decision: AuthModeDecision): string[] {
  *         unabhaengige Session-Signierschluessel fehlt oder ungueltig ist.
  */
 export function assertAuthConfigured(env: EnvLike = process.env): AuthModeDecision {
+  personalAccounts(env);
   const decision = resolveAuthMode(env);
   const fix =
     "Setze FIRM_ADMIN_TOKEN und/oder FIRM_API_TOKEN (openssl rand -hex 32) in .env. Bewusster Offen-Betrieb ohne Token ist nur ausserhalb der Produktion vorgesehen: AUTH_MODE=local-open.";

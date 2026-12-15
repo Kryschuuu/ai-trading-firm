@@ -653,6 +653,7 @@ export const proposals = pgTable("proposals", {
  * für künftige Live-Konten ohne Schema-Bruch.
  */
 export const orderIntents = pgTable("order_intents", {
+  executionKey: text("execution_key"),
   id: uuid("id").primaryKey().defaultRandom(),
   account: text("account").notNull().default("PAPER"),
   symbol: text("symbol").notNull(),
@@ -669,6 +670,8 @@ export const orderIntents = pgTable("order_intents", {
     .on(t.symbol)
     .where(sql`${t.status} = 'RESERVED'`),
   index("order_intents_account_idx").on(t.account, t.createdAt),
+  uniqueIndex("order_intents_execution_unique").on(t.account, t.executionKey)
+    .where(sql`${t.executionKey} IS NOT NULL`),
 ]);
 
 /** Historie des Not-Halts. Der jeweils neueste Eintrag bestimmt den Zustand. */

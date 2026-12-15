@@ -9,10 +9,12 @@
  */
 import type { MarketInstrument } from "../../../universe/types";
 import { createRng, normalizeSeed } from "../prng";
+import { localCandles, localSeries } from "../localPrices";
 import { type MarketCandle, type MarketDataSource, type MarketFeed, type MarketSnapshot } from "../types";
 import { normalizeSnapshot, type RawSnapshotInput } from "../normalization";
 
 export interface SyntheticFeedOptions {
+  gemeinsameZeitbasis?: boolean;
   /** Seed (deterministisch). Default 0. */
   seed?: number | string;
   /** Basis-Preis (Tests). Fehlt er, wird deterministisch aus der Instrument-ID abgeleitet. */
@@ -47,8 +49,10 @@ export class SyntheticFeed implements MarketFeed {
   private readonly spread: number;
   private readonly volatility: number;
   private readonly state = new Map<string, InstrumentState>();
+  private readonly gemeinsameZeitbasis: boolean;
 
   constructor(opts: SyntheticFeedOptions = {}) {
+    this.gemeinsameZeitbasis = opts.gemeinsameZeitbasis ?? false;
     this.basePrice = opts.basePrice ?? null;
     this.spread = opts.spread ?? 0.0005;
     this.volatility = opts.volatility ?? 0.002;
@@ -78,7 +82,10 @@ export class SyntheticFeed implements MarketFeed {
   /** Einen synthetischen Snapshot erzeugen (Schritt des Random-Walks). */
   snapshot(instrument: MarketInstrument): MarketSnapshot {
     const st = this.stateFor(instrument);
-    const next = st.price * (1 + (st.rng() - 0.5) * 2 * this.volatility);
+    const now = Date.now();
+    const next = this.gemeinsameZeitbasis
+      ? localSeries(instrument.symbol, this._seed, this.basePrice ?? 0)(now)
+      : st.price * (1 + (st.rng() - 0.5) * 2 * this.volatility);
     st.price = Math.max(next, 0.00000001);
     const half = st.spread / 2;
     const input: RawSnapshotInput = {
@@ -89,7 +96,7 @@ export class SyntheticFeed implements MarketFeed {
       bid: st.price * (1 - half),
       ask: st.price * (1 + half),
       last: st.price,
-      ts: Date.now(),
+      ts: now,
       source: this.source,
       venue: instrument.venue,
       feed: this.id,
@@ -103,6 +110,8 @@ export class SyntheticFeed implements MarketFeed {
   }
 
   async getCandles(instrument: MarketInstrument, _interval: string, limit: number): Promise<MarketCandle[]> {
+    if (this.gemeinsameZeitbasis) return localCandles(instrument.symbol, _interval, limit, Date.now(),
+      localSeries(instrument.symbol, this._seed, this.basePrice ?? 0));
     const st = this.stateFor(instrument);
     const candles: MarketCandle[] = [];
     let price = st.price;

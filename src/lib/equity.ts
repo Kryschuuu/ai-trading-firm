@@ -40,8 +40,8 @@ import {
 } from "./equityAnalytics";
 
 /** Realisiertes P&L des laufenden Berliner Tages — die persistente Tagesbasis. */
-export async function realizedPnlToday(at: Date = new Date()): Promise<number> {
-  const rows = await db
+export async function realizedPnlToday(at: Date = new Date(), runner: typeof db | import("./broker").Tx = db): Promise<number> {
+  const rows = await runner
     .select({ pnl: positions.realizedPnl })
     .from(positions)
     .where(and(eq(positions.status, "CLOSED"), gte(positions.updatedAt, startOfBerlinDay(at))));
@@ -52,13 +52,14 @@ export async function writeEquitySnapshot(
   equity: number,
   cash: number,
   openPositions: number,
-  trigger: "TICK" | "TRADE" | "CLOSE" | "FLATTEN" | "BOOT" = "TICK"
+  trigger: "TICK" | "TRADE" | "CLOSE" | "FLATTEN" | "BOOT" = "TICK",
+  runner: typeof db | import("./broker").Tx = db
 ): Promise<void> {
-  await db.insert(equitySnapshots).values({
+  await runner.insert(equitySnapshots).values({
     equity: String(equity.toFixed(2)),
     cash: String(cash.toFixed(2)),
     openPositions,
-    realizedPnlToday: String(await realizedPnlToday()),
+    realizedPnlToday: String(await realizedPnlToday(new Date(), runner)),
     trigger,
   });
 }

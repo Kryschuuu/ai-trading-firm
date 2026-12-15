@@ -3,7 +3,7 @@
  * Projekt `ws` gegen einen Netzwerk-Peer oeffnet. Getestet wird die Sicht des
  * Angreifers auf genau diesen Pfad:
  *
- *   1. Fail-Closed-Guard: eine verwundbare `ws`-Installation (< 8.21.0) darf
+ *   1. Fail-Closed-Guard: eine verwundbare `ws`-Installation (< 8.23.0) darf
  *      gar nicht erst einen Socket bekommen — auch dann nicht, wenn jemand die
  *      Dependency nach dem Deployment auf einen alten Stand zieht.
  *   2. Harte Payload-Kappe: ein boesartiger/uebernommener WS-Endpunkt darf den
@@ -61,7 +61,7 @@ function frame(fin: boolean, opcode: number, payload: Buffer): Buffer {
 
 test("SEC-04: Guard lehnt jede verwundbare oder unklare ws-Version fail-closed ab", () => {
   for (const unsafe of [
-    undefined, null, 8, "", "8.0.0", "8.17.1", "8.18.0", "8.18.3", "8.20.0", "8.20.1",
+    undefined, null, 8, "", "8.0.0", "8.17.1", "8.18.0", "8.18.3", "8.20.0", "8.20.1", "8.21.3", "8.22.2",
     "^8.21.0", "~8.21.0", ">=8.21.0", "8.x", "latest", "8.21.0-rc.1", "8.21.0+build",
     "8.021.0", "9007199254740992.21.0",
   ]) {
@@ -78,7 +78,7 @@ test("SEC-04: Guard lehnt jede verwundbare oder unklare ws-Version fail-closed a
       `verwundbare Version akzeptiert: ${String(unsafe)}`,
     );
   }
-  for (const safe of [MIN_WS_VERSION, "8.21.3", "8.22.0", "9.0.0"]) {
+  for (const safe of [MIN_WS_VERSION, "8.23.2", "9.0.0"]) {
     assertPatchedWsVersion(safe);
   }
 });
@@ -118,7 +118,7 @@ test("SEC-04: openHardenedWs oeffnet keinen Socket auf verwundbarer Laufzeit", (
 test("SEC-04: openHardenedWs reicht die gehaerteten Optionen an ws durch", () => {
   const seen: Array<{ url: string; options: unknown }> = [];
   const patched: WsRuntime = {
-    version: "8.21.3",
+    version: "8.23.2",
     WebSocket: class {
       constructor(url: string, options: unknown) {
         seen.push({ url, options });

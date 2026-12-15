@@ -136,8 +136,8 @@ export function SessionNoticeBar({
         <div className="mt-2 flex items-center gap-2">
           <input
             type="password"
-            aria-label="API-Token (FIRM_API_TOKEN)"
-            placeholder="API-Token (FIRM_API_TOKEN)"
+            aria-label="Persönlicher Zugangstoken oder Rollen-Token"
+            placeholder="Persönlicher Zugangstoken oder Rollen-Token"
             autoComplete="off"
             value={tokenDraft}
             onChange={(e) => onTokenDraftChange(e.target.value)}
